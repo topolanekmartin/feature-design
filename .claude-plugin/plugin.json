@@ -1,7 +1,7 @@
 {
   "name": "feature-design",
   "displayName": "Feature Design",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Agent-native feature specification for humans: one structured spec (JSON) as the source of truth, rendered deterministically into an interactive artifact with product preview, architecture with explorable implementation, acceptance criteria and scenarios. Includes validation, an independent reviewer agent and an implementation handoff. Works with Superpowers.",
   "author": {
     "name": "Feature Design contributors"

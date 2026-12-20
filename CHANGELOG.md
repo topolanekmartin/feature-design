@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 — 2026-12-20
 
 - Any language: `lang` takes a BCP 47 tag. Interface text is built in for en and cs; other languages
   use a translated `ui-strings.json` (`hfa.mjs strings <dir>` creates it). Without it the interface is
@@ -16,6 +16,8 @@
   scenario widget, a second click returns to the starting situation. Nothing is approved by it.
   `scenarios[].alternatives` still render; the validator suggests moving them.
 - Status icons in the style of Lucide (circle-help, circle-alert), inline SVG, replace "?" and "!".
+- Architecture: the connections of the selected component stay highlighted in every module. Blue
+  marks only the selection; module members have no blue outline.
 
 ## 1.3.0 — 2026-12-20
 

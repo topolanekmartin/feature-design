@@ -230,9 +230,11 @@
     const marker = (id) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z"/></marker>`;
     const edgeSvg = edges.map(({ e, d }) => {
       const touches = e.from === state.node || e.to === state.node;
-      const dim = focused() ? !own.has(e.id) : state.onlyOpen && !touches;
-      const on = touches && !dim;
-      return { on, svg: `<path class="edge${on ? ' on' : ''}${dim ? ' dim' : ''}" d="${d}" marker-end="url(#${on ? 'ah-on' : 'ah'})"><title>${esc(nodes.get(e.from).name)} → ${esc(nodes.get(e.to).name)}${e.label ? `: ${esc(e.label)}` : ''}</title></path>` };
+      // The connections of the selected component always stay visible, also
+      // when it lies outside the selected module (the component itself is not dimmed either).
+      const on = touches;
+      const dim = !on && (focused() ? !own.has(e.id) : state.onlyOpen);
+      return { on, svg: `<path class="edge${on ? ' on' : ''}${dim ? ' dim' : ''}" data-edge="${esc(e.id)}" d="${d}" marker-end="url(#${on ? 'ah-on' : 'ah'})"><title>${esc(nodes.get(e.from).name)} → ${esc(nodes.get(e.to).name)}${e.label ? `: ${esc(e.label)}` : ''}</title></path>` };
     }).sort((a, b) => a.on - b.on).map((x) => x.svg).join('');
     const nodeSvg = arch.nodes.map((n) => {
       const p = pos.get(n.id), q = questionsFor(n.id).length > 0, sel = n.id === state.node, mid = p.y + p.h / 2 + 4.5;
