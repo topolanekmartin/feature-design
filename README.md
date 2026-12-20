@@ -110,4 +110,5 @@ npm run examples         # render the examples
 claude plugin validate . # manifest check
 ```
 
-Design decisions: [docs/design.md](docs/design.md). License: MIT.
+Design decisions: [docs/design.md](docs/design.md). License: MIT. The two status icons follow
+[Lucide](https://lucide.dev) (ISC); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

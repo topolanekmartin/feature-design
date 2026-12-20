@@ -92,6 +92,7 @@ export function checkText(spec, legacy = []) {
       if (typeof o === 'string') continue;
       if (words(o.label) > TEXT_LIMITS.nameWords) warnings.push(`question ${q.id}: option "${o.label}" has ${words(o.label)} words; prefer 2–5. Move the rest to "impact"`);
       sentences(`question ${q.id}.option "${o.label}"`, [o.impact, o.reason].filter(Boolean).flatMap((t) => t.split(/(?<=[.!?])\s+(?=\p{Lu})/u)));
+      sentences(`question ${q.id}.option "${o.label}".expected`, o.expected);
     }
   }
   for (const s of list(spec.scenarios)) {

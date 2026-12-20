@@ -43,3 +43,11 @@ test('handoff lists options and marks the recommendation as not approved', () =>
   assert.match(md, /Option: Same room only — Simpler dialog\. Fewer choices\. \(recommended: The banner stays short in v1\.; not approved\)/);
   assert.match(md, /Option: Other rooms too — Same floor and capacity\. More choices\./);
 });
+
+test('handoff lists the consequence of each option', () => {
+  const spec = loadExample('room-booking-conflicts');
+  delete spec.modules;
+  for (const d of spec.discovery || []) delete d.modules;
+  const md = buildHandoff(spec, { specPath: 'x' });
+  assert.match(md, /Option: Book free weeks only — 3 bookings are made\.\n    - Weeks 1, 2 and 4 are booked\./);
+});

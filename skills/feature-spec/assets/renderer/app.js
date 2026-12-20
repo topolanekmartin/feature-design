@@ -42,20 +42,33 @@
   const questionsFor = (id) => (derived.questionsByTarget[id] || []).map((q) => questions.get(q)).filter(Boolean);
   const isOpen = (s) => unresolved.has(s.id);
   const points = (items) => `<ul class="points">${arr(items).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
-  // Options are shown, never chosen here: a card has no action, so viewing
-  // never approves anything. "Recommended" is the agent's advice only.
-  const optionOf = (o) => (typeof o === 'string' ? { label: o } : o);
-  const question = (q, withOptions = true) => {
-    const options = arr(q.options).map(optionOf), rec = options.find((o) => o.recommended);
-    const cards = withOptions ? options.map((o) => `<div class="option${o.recommended ? ' rec' : ''}"><p class="opt-head"><span>${esc(o.label)}</span>${o.recommended ? `<span class="opt-rec">${esc(tr('recommended'))}</span>` : ''}</p>${o.impact ? `<p class="muted">${esc(o.impact)}</p>` : ''}${o.recommended && o.reason ? `<p class="muted">${esc(o.reason)}</p>` : ''}</div>`).join('') : '';
-    // Options shown elsewhere (scenario alternatives): keep only the advice.
-    const short = !withOptions && rec ? `<p class="muted">${esc(tr('recommended'))}: ${esc(rec.label)}${rec.reason ? `. ${esc(rec.reason)}` : ''}</p>` : '';
-    const legacy = q.recommendation && !rec ? `<p class="muted">${esc(tr('recommendation'))}: ${esc(q.recommendation)}</p>` : '';
-    return `<div class="question"><p class="q-text">? ${esc(q.text)}</p>${cards ? `<div class="options">${cards}</div>` : ''}${short}${legacy}</div>`;
+  // Status icons in the style of Lucide (circle-help, circle-alert), inline.
+  const ICON = {
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
   };
-  const qBlock = (id, withOptions) => questionsFor(id).map((q) => question(q, withOptions)).join('');
-  const flag = (mark, text, cls = '') => `<span class="flag${cls}" title="${esc(text)}"><span aria-hidden="true">${mark}</span><span class="sr">${esc(text)}</span></span>`;
-  const proposedNote = (item) => (item.status === 'proposed' ? `<p class="muted">${esc(tr('proposed_note'))}</p>` : '');
+  const iconSvg = (kind) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICON[kind]}</svg>`;
+  const icon = (kind, text) => `<span class="icon ${kind}" role="img" aria-label="${esc(text)}" title="${esc(text)}">${iconSvg(kind)}</span>`;
+  const flag = (mark, text) => icon(mark === '!' ? 'alert' : 'help', text);
+  const noFlag = '<span class="icon"></span>';
+
+  // One option card for criteria and scenarios. A card never approves: in a
+  // criterion it has no action; in a scenario it only shows the consequence.
+  const optionOf = (o) => (typeof o === 'string' ? { label: o } : o);
+  const optionCard = (o, key, active) => {
+    const inner = `<span class="opt-head"><span>${esc(o.label)}</span>${o.recommended ? `<span class="opt-rec">${esc(tr('recommended'))}</span>` : ''}</span>${o.impact ? `<span class="muted">${esc(o.impact)}</span>` : ''}${o.recommended && o.reason ? `<span class="muted">${esc(o.reason)}</span>` : ''}`;
+    const cls = `option${o.recommended ? ' rec' : ''}`;
+    return key ? `<button type="button" class="${cls}" data-alt="${esc(key)}" aria-pressed="${active}">${inner}</button>` : `<div class="${cls}">${inner}</div>`;
+  };
+  const qText = (q) => `<p class="q-text">${icon('help', tr('unresolved'))}<span>${esc(q.text)}</span></p>`;
+  // cards: [{o, key}] for a scenario; default: the plain options of the question.
+  const question = (q, cards, activeKey = '') => {
+    const list = cards || arr(q.options).map((o) => ({ o: optionOf(o) }));
+    const rec = list.some(({ o }) => o.recommended);
+    const legacy = q.recommendation && !rec ? `<p class="muted">${esc(tr('recommendation'))}: ${esc(q.recommendation)}</p>` : '';
+    return `<div class="question">${q.text ? qText(q) : ''}${list.length ? `<div class="options">${list.map(({ o, key }) => optionCard(o, key, key === activeKey)).join('')}</div>` : ''}${legacy}</div>`;
+  };
+  const qBlock = (id) => questionsFor(id).map((q) => question(q)).join('');
   const fact = (label, value) => (value ? `<dt>${esc(tr(label))}</dt><dd>${value}</dd>` : '');
   const linkList = (items) => (items.length ? `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>` : '');
   const nodeLink = (id) => `<button type="button" class="link" data-goto-node="${esc(id)}">${esc(nodes.get(id).name)}</button>`;
@@ -230,7 +243,7 @@
         <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="5"/>
         <text class="op" x="${p.x + 12}" y="${mid}">${OP[n.change]}</text>
         ${p.text.map((line, i) => `<text class="nm" x="${p.x + NODE.left}" y="${p.y + NODE.padY + 13.5 + i * NODE.line}">${esc(line)}</text>`).join('')}
-        ${q ? `<text class="q" x="${p.x + p.w - 12}" y="${mid}" text-anchor="end">?</text>` : ''}</g>`;
+        ${q ? `<svg class="q" x="${p.x + p.w - 24}" y="${p.y + p.h / 2 - 7}" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">${ICON.help}</svg>` : ''}</g>`;
     }).join('');
     svg.innerHTML = `<defs>${marker('ah')}${marker('ah-on')}</defs>${cols.map((c) => `<rect class="cluster" x="${c.x}" y="0" width="${c.w}" height="${c.h}" rx="8"/><text class="cluster-name" x="${c.nx}" y="22">${esc(c.c.name)}</text>`).join('')}${edgeSvg}${nodeSvg}`;
   }
@@ -301,12 +314,13 @@
     $('ac-list').innerHTML = criteria.filter((c) => !state.onlyOpen || derived.marker[c.id] === '?').map((c) => {
       const mk = derived.marker[c.id], open = state.openAc.includes(c.id), covered = derived.coverage[c.id];
       const cls = !focused() ? '' : covered.includes(state.module) ? ' in' : mk ? '' : ' dim';
-      const mark = mk === '?' ? flag('?', tr('unresolved')) : mk === '!' ? flag('!', tr('gap'), ' bad') : '<span></span>';
+      const mark = mk === '?' ? flag('?', tr('unresolved')) : mk === '!' ? flag('!', tr('gap')) : noFlag;
       // Behavior, then what is to decide, then the context (collapsed).
-      const behavior = c.status === 'confirmed' ? 'behavior' : c.status === 'proposed' ? 'behavior_proposed' : 'behavior_open';
+      // An open criterion keeps its agreed rules as plain behavior; the open part is a question.
+      const behavior = c.status === 'proposed' ? 'behavior_proposed' : 'behavior';
       const decide = qBlock(c.id);
       const body = open ? `<div class="ac-body">
-          <section class="ac-part"><h4>${esc(tr(behavior))}</h4>${points(c.definition)}${mk === '!' ? `<p class="bad">${esc(tr('gap'))}</p>` : ''}</section>
+          <section class="ac-part"><h4>${esc(tr(behavior))}</h4>${points(c.definition)}${mk === '!' ? `<p class="q-text"><span class="icon alert">${iconSvg('alert')}</span><span>${esc(tr('gap'))}</span></p>` : ''}</section>
           ${decide ? `<section class="ac-part"><h4>${esc(tr('to_decide'))}</h4>${decide}</section>` : ''}
           <details class="ac-part"><summary>${esc(tr('context'))}</summary><dl class="facts">
             ${modules.length ? fact('modules', esc(covered.length ? names(covered) : tr('no_module'))) : ''}
@@ -330,18 +344,39 @@
     const el = $('sc-detail');
     if (!current) { el.innerHTML = `<p class="muted">${esc(tr('no_open_scenarios'))}</p>`; return; }
     state.scenario = current.id;
-    const alts = arr(current.alternatives), alt = alts.find((a) => a.id === state.alt[current.id]);
-    const expected = alt ? alt.expected : current.expected;
-    const visual = alt?.visual || current.visual;
-    const part = (label, content) => (content ? `<section class="part"><h4>${esc(tr(label))}</h4>${content}</section>` : '');
-    const choices = alts.length ? `<div class="choices">${[{ id: '', label: tr(current.expected === null ? 'undecided' : 'as_specified') }, ...alts].map((a) => `<button type="button" class="choice" data-alt="${esc(a.id)}" aria-pressed="${a.id === (alt?.id || '')}">${esc(a.label)}</button>`).join('')}</div>` : '';
-    el.innerHTML = `<h3>${esc(current.title)}</h3>${proposedNote(current)}
+    // Decisions come from the questions: one source for criteria and scenarios.
+    // Old specs: scenario alternatives become the cards of the first question.
+    const qs = questionsFor(current.id), legacyAlts = arr(current.alternatives);
+    const legacyQ = legacyAlts.length ? (qs.find((q) => arr(q.options).length) || qs[0] || { id: '', text: '' }) : null;
+    const decisions = qs.map((q) => ({ q, cards: arr(q.options).map((o, i) => ({ o: optionOf(o), key: `${q.id}#${i}` })) }));
+    if (legacyQ) {
+      const byLabel = new Map(arr(legacyQ.options).map(optionOf).map((o) => [o.label.trim().toLowerCase(), o]));
+      const cards = legacyAlts.map((x) => ({ o: { ...(byLabel.get(x.label.trim().toLowerCase()) || {}), label: x.label, expected: x.expected, visual: x.visual }, key: `alt#${x.id}` }));
+      const d = decisions.find((x) => x.q === legacyQ);
+      if (d) d.cards = cards; else decisions.unshift({ q: legacyQ, cards });
+    }
+    const explorable = decisions.flatMap((d) => d.cards).filter(({ o }) => o.expected || o.visual);
+    const active = explorable.find((c) => c.key === state.alt[current.id]);
+    const keyed = (cards) => cards.map((c) => ({ ...c, key: explorable.includes(c) ? c.key : undefined }));
+    const part = (label, content, cls = 'part') => (content ? `<section class="${cls}"><h4>${esc(tr(label))}</h4>${content}</section>` : '');
+    const expectedLabel = current.status === 'proposed' ? 'behavior_proposed' : 'expected';
+    const expected = arr(current.expected);
+    // The base visual shows the agreed behavior or, before a decision, the neutral situation.
+    const visual = active ? active.o.visual || current.visual : current.visual;
+    const visualPart = explorable.length
+      ? `<section class="part sep"><div class="vis-head"><h4>${esc(active ? active.o.label : tr('base_state'))}</h4>${active ? `<button type="button" class="link" data-alt="">${esc(tr('show_base'))}</button>` : ''}</div>${active && active.o.expected ? points(active.o.expected) : ''}<div class="vis" id="sc-vis"></div></section>`
+      : !expected.length && visual ? `<section class="part sep"><h4>${esc(tr('base_state'))}</h4><div class="vis" id="sc-vis"></div></section>` : '';
+    const decide = decisions.length ? `<section class="part sep"><h4>${esc(tr('to_decide'))}</h4>${decisions.map((d) => question(d.q, keyed(d.cards), active?.key)).join('')}</section>` : '';
+    const undecided = current.expected === null && !decisions.length ? `<p class="q-text">${icon('help', tr('unresolved'))}<span>${esc(tr('not_decided'))}</span></p>` : '';
+    const crit = arr(current.criteria);
+    el.innerHTML = `<h3>${esc(current.title)}</h3>
       ${part('preconditions', points(current.preconditions))}
       ${part('steps', points(current.steps))}
       ${part('actual', current.actual && points(current.actual))}
-      ${part('expected', `${choices}${expected ? points(expected) : `<p class="warn">? ${esc(tr('not_decided'))}</p>`}<div class="vis" id="sc-vis"></div>${qBlock(current.id, !alts.length)}`)}
-      ${arr(current.criteria).length ? `<details><summary>${esc(tr('related_criteria'))}</summary><div class="links">${current.criteria.map((c) => `<button type="button" class="link" data-goto-ac="${esc(c)}">${esc(critById.get(c).name)}</button>`).join('')}</div></details>` : ''}`;
-    if (visual) renderVisual(visual, $('sc-vis'));
+      ${part(expectedLabel, expected.length ? `${points(expected)}${!explorable.length && visual ? '<div class="vis" id="sc-vis"></div>' : ''}` : undecided)}
+      ${decide}${visualPart}
+      ${crit.length ? `<details class="part sep"><summary>${esc(tr('context'))}</summary><dl class="facts">${fact('ac_h', linkList(crit.map((c) => `<button type="button" class="link" data-goto-ac="${esc(c)}">${esc(critById.get(c).name)}</button>`)))}</dl></details>` : ''}`;
+    if (visual && $('sc-vis')) renderVisual(visual, $('sc-vis'));
   }
 
   /* ---------- adaptive visualizations ---------- */
@@ -542,7 +577,13 @@
       renderCriteria();
       keepFocus(`[data-ac="${d.ac}"]`);
     } else if (d.sc !== undefined) { state.scenario = d.sc; renderScenarios(); keepFocus(`[data-sc="${d.sc}"]`); }
-    else if (d.alt !== undefined) { state.alt[state.scenario] = d.alt; renderScenarios(); keepFocus(`[data-alt="${CSS.escape(d.alt)}"]`); }
+    else if (d.alt !== undefined) {
+      // Explore only: showing an option never changes the spec. A second click returns to the base state.
+      const next = state.alt[state.scenario] === d.alt ? '' : d.alt;
+      state.alt[state.scenario] = next;
+      renderScenarios();
+      keepFocus(next ? `[data-alt="${CSS.escape(next)}"]` : `[data-alt="${CSS.escape(d.alt)}"]`);
+    }
     else if (d.gotoSc !== undefined) goScenario(d.gotoSc);
     else if (d.gotoAc !== undefined) goCriterion(d.gotoAc);
     else if (d.gotoNode !== undefined) goNode(d.gotoNode);

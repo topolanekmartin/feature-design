@@ -66,20 +66,32 @@ the id, status, nodes and links. Meaning changes → that is a new decision for 
 - `kind`: `normal` · `edge` · `failure`. Unresolved is a status (`open`), not a kind.
 - A visual supports `expected`; it never replaces it. See [visualization.md](visualization.md).
 
-## Alternatives
+## Decisions in a scenario
 
-When the user must choose between behaviours, add `alternatives` to the open scenario:
+A decision lives once, in `questions[]`. Criteria and scenarios that it `affects` show the same
+question and the same option cards. Never copy a question or its options into a scenario.
+
+When an option changes what the user sees, give it `expected` and, if it helps, a `visual` of the
+same kind as the scenario visual. The scenario `visual` then shows the neutral starting situation.
 
 ```json
-"expected": null, "status": "open",
-"alternatives": [
-  { "id": "skip", "label": "Book free weeks only", "expected": ["Weeks 1, 2 and 4 are booked.", "Week 3 is listed as skipped."] },
-  { "id": "block", "label": "Block whole series", "expected": ["Nothing is booked."] }
-]
+"scenarios": [{ "id": "S-5", "status": "open", "expected": null,
+  "visual": { "kind": "timeline", "lanes": [ … weeks, week 3 busy … ] } }],
+"questions": [{ "id": "Q-3", "text": "What happens when one booking of a series clashes?", "affects": ["AC-6", "S-5"],
+  "options": [
+    { "label": "Book free weeks only", "impact": "3 bookings are made.",
+      "expected": ["Weeks 1, 2 and 4 are booked."], "visual": { … weeks 1, 2, 4 new … } },
+    { "label": "Block whole series", "impact": "No booking is made.", "expected": ["Nothing is booked."] }
+  ] }]
 ```
 
-The reader switches between them in the artifact. This never changes the spec. When the user
-decides, write the chosen `expected`, set `status`, remove the alternatives and the question.
+The reader clicks a card to see its consequence and clicks again to return to the start. This never
+changes the spec. A part of `expected` that is already agreed stays in `expected`; only the open part
+is a question. When the user decides, write the chosen `expected` (and its visual) into the
+scenario, set `status`, remove the question. `scenarios[].alternatives` is the old format.
+
+A scenario about an existing defect has `actual` (the current wrong behavior). Other scenarios
+leave it out.
 
 ## Questions
 
@@ -94,9 +106,12 @@ it affects, under "To decide", apart from the behavior.
   not a decision: keep the question open until the user decides. Then write the behavior, set
   `status`, remove the question.
 - Plain strings still work as options. `recommendation` (free text) is the old format.
+- The reason gives a new argument. It never repeats the impact.
+- A question never contradicts the behavior already written. Agreed rules stay in the definition,
+  also when another point of the same criterion is open.
 
-A criterion detail shows, in this order: the behavior (headed "Proposed behavior" when not
-confirmed), "To decide" only when a question affects it, then the collapsed "Context" (modules,
+A criterion detail shows, in this order: the behavior (headed "Proposed behavior" when the status
+is `proposed`), "To decide" only when a question affects it, then the collapsed "Context" (modules,
 scenarios, components, source). Write nothing about absent questions.
 
 ## Old format

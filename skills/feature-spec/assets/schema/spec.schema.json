@@ -190,6 +190,7 @@
           "visual": { "$ref": "#/$defs/visual" },
           "alternatives": {
             "type": "array",
+            "description": "Old format. Put the choices on the question options (expected, visual): one source for criteria and scenarios.",
             "items": {
               "type": "object",
               "required": ["id", "label"],
@@ -227,7 +228,9 @@
                 "label": { "type": "string", "minLength": 1, "maxLength": 60, "description": "2–5 words." },
                 "impact": { "type": "string", "minLength": 1, "description": "Optional. The main consequence, 1 or 2 short sentences." },
                 "recommended": { "type": "boolean", "description": "Your recommendation. At most one option. Not an approval: the user decides." },
-                "reason": { "type": "string", "minLength": 1, "description": "Why you recommend it, 1 short sentence. Only with recommended." }
+                "reason": { "type": "string", "minLength": 1, "description": "Why you recommend it, 1 short sentence. Only with recommended. Never repeat the impact." },
+                "expected": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Optional. What the user sees when this option is chosen. Shown in the scenarios the question affects." },
+                "visual": { "$ref": "#/$defs/visual", "description": "Optional. The same widget as the scenario visual, in the state this option makes." }
               }
             }
           },

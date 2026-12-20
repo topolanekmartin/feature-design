@@ -54,6 +54,7 @@ export function buildHandoff(input, { moduleId, specPath, dir } = {}) {
       for (const o of list(q.options)) {
         const x = typeof o === 'string' ? { label: o } : o;
         out.push(`  - Option: ${x.label}${x.impact ? ` — ${x.impact}` : ''}${x.recommended ? ` (recommended${x.reason ? `: ${x.reason}` : ''}; not approved)` : ''}`);
+        for (const e of list(x.expected)) out.push(`    - ${e}`);
       }
       if (q.recommendation) out.push(`  - Proposed: ${q.recommendation}`);
     }

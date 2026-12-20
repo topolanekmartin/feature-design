@@ -681,13 +681,13 @@
                 "label": "W1",
                 "from": 1,
                 "to": 1.9,
-                "tone": "new"
+                "tone": "muted"
               },
               {
                 "label": "W2",
                 "from": 2,
                 "to": 2.9,
-                "tone": "new"
+                "tone": "muted"
               },
               {
                 "label": "W3",
@@ -699,31 +699,13 @@
                 "label": "W4",
                 "from": 4,
                 "to": 4.9,
-                "tone": "new"
+                "tone": "muted"
               }
             ]
           }
         ],
-        "caption": "Weeks 1 to 4."
-      },
-      "alternatives": [
-        {
-          "id": "skip",
-          "label": "Book free weeks only",
-          "expected": [
-            "Weeks 1, 2 and 4 are booked.",
-            "Week 3 is listed as skipped."
-          ]
-        },
-        {
-          "id": "block",
-          "label": "Block whole series",
-          "expected": [
-            "Nothing is booked.",
-            "Petr must change week 3 first."
-          ]
-        }
-      ]
+        "caption": "Weeks 1 to 4. Week 3 is busy."
+      }
     },
     {
       "id": "S-6",
@@ -780,14 +762,100 @@
     },
     {
       "id": "Q-3",
-      "text": "What happens when one occurrence of a recurring booking clashes?",
+      "text": "What happens when one booking of a series clashes?",
       "affects": [
         "AC-6",
         "S-5"
       ],
       "options": [
-        "Book free weeks only",
-        "Block whole series"
+        {
+          "label": "Book free weeks only",
+          "impact": "3 bookings are made.",
+          "expected": [
+            "Weeks 1, 2 and 4 are booked.",
+            "Week 3 is listed as skipped."
+          ],
+          "visual": {
+            "kind": "timeline",
+            "start": 1,
+            "end": 5,
+            "lanes": [
+              {
+                "label": "Mondays 9:00",
+                "items": [
+                  {
+                    "label": "W1",
+                    "from": 1,
+                    "to": 1.9,
+                    "tone": "new"
+                  },
+                  {
+                    "label": "W2",
+                    "from": 2,
+                    "to": 2.9,
+                    "tone": "new"
+                  },
+                  {
+                    "label": "W3",
+                    "from": 3,
+                    "to": 3.9,
+                    "tone": "conflict"
+                  },
+                  {
+                    "label": "W4",
+                    "from": 4,
+                    "to": 4.9,
+                    "tone": "new"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "label": "Block whole series",
+          "impact": "No booking is made.",
+          "expected": [
+            "Nothing is booked.",
+            "Petr must change week 3 first."
+          ],
+          "visual": {
+            "kind": "timeline",
+            "start": 1,
+            "end": 5,
+            "lanes": [
+              {
+                "label": "Mondays 9:00",
+                "items": [
+                  {
+                    "label": "W1",
+                    "from": 1,
+                    "to": 1.9,
+                    "tone": "muted"
+                  },
+                  {
+                    "label": "W2",
+                    "from": 2,
+                    "to": 2.9,
+                    "tone": "muted"
+                  },
+                  {
+                    "label": "W3",
+                    "from": 3,
+                    "to": 3.9,
+                    "tone": "conflict"
+                  },
+                  {
+                    "label": "W4",
+                    "from": 4,
+                    "to": 4.9,
+                    "tone": "muted"
+                  }
+                ]
+              }
+            ]
+          }
+        }
       ]
     }
   ],

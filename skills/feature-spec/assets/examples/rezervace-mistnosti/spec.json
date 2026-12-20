@@ -682,13 +682,13 @@
                 "label": "T1",
                 "from": 1,
                 "to": 1.9,
-                "tone": "new"
+                "tone": "muted"
               },
               {
                 "label": "T2",
                 "from": 2,
                 "to": 2.9,
-                "tone": "new"
+                "tone": "muted"
               },
               {
                 "label": "T3",
@@ -700,31 +700,13 @@
                 "label": "T4",
                 "from": 4,
                 "to": 4.9,
-                "tone": "new"
+                "tone": "muted"
               }
             ]
           }
         ],
-        "caption": "Týdny 1 až 4."
-      },
-      "alternatives": [
-        {
-          "id": "skip",
-          "label": "Rezervovat jen volné týdny",
-          "expected": [
-            "Týdny 1, 2 a 4 jsou rezervované.",
-            "Týden 3 je uvedený jako vynechaný."
-          ]
-        },
-        {
-          "id": "block",
-          "label": "Zablokovat celou sérii",
-          "expected": [
-            "Nic se nerezervuje.",
-            "Petr musí nejdřív změnit 3. týden."
-          ]
-        }
-      ]
+        "caption": "Týdny 1 až 4. Ve 3. týdnu je obsazeno."
+      }
     },
     {
       "id": "S-6",
@@ -781,14 +763,100 @@
     },
     {
       "id": "Q-3",
-      "text": "Co se stane, když koliduje jeden výskyt opakované rezervace?",
+      "text": "Co se stane při kolizi jedné rezervace v sérii?",
       "affects": [
         "AC-6",
         "S-5"
       ],
       "options": [
-        "Rezervovat jen volné týdny",
-        "Zablokovat celou sérii"
+        {
+          "label": "Rezervovat jen volné týdny",
+          "impact": "Vzniknou 3 rezervace.",
+          "expected": [
+            "Týdny 1, 2 a 4 jsou rezervované.",
+            "Týden 3 je uvedený jako vynechaný."
+          ],
+          "visual": {
+            "kind": "timeline",
+            "start": 1,
+            "end": 5,
+            "lanes": [
+              {
+                "label": "Pondělí 9:00",
+                "items": [
+                  {
+                    "label": "T1",
+                    "from": 1,
+                    "to": 1.9,
+                    "tone": "new"
+                  },
+                  {
+                    "label": "T2",
+                    "from": 2,
+                    "to": 2.9,
+                    "tone": "new"
+                  },
+                  {
+                    "label": "T3",
+                    "from": 3,
+                    "to": 3.9,
+                    "tone": "conflict"
+                  },
+                  {
+                    "label": "T4",
+                    "from": 4,
+                    "to": 4.9,
+                    "tone": "new"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "label": "Zablokovat celou sérii",
+          "impact": "Nevznikne žádná rezervace.",
+          "expected": [
+            "Nic se nerezervuje.",
+            "Petr musí nejdřív změnit 3. týden."
+          ],
+          "visual": {
+            "kind": "timeline",
+            "start": 1,
+            "end": 5,
+            "lanes": [
+              {
+                "label": "Pondělí 9:00",
+                "items": [
+                  {
+                    "label": "T1",
+                    "from": 1,
+                    "to": 1.9,
+                    "tone": "muted"
+                  },
+                  {
+                    "label": "T2",
+                    "from": 2,
+                    "to": 2.9,
+                    "tone": "muted"
+                  },
+                  {
+                    "label": "T3",
+                    "from": 3,
+                    "to": 3.9,
+                    "tone": "conflict"
+                  },
+                  {
+                    "label": "T4",
+                    "from": 4,
+                    "to": 4.9,
+                    "tone": "muted"
+                  }
+                ]
+              }
+            ]
+          }
+        }
       ]
     }
   ],

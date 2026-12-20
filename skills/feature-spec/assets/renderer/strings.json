@@ -14,10 +14,10 @@
     "dis_h": "External discovery",
     "unresolved": "unspecified",
     "gap": "Confirmed, but no module delivers it.",
-    "proposed_note": "Proposal, not approved.",
     "behavior": "Behavior",
     "behavior_proposed": "Proposed behavior",
-    "behavior_open": "Unresolved behavior",
+    "base_state": "Starting situation",
+    "show_base": "Show starting situation",
     "to_decide": "To decide",
     "recommended": "Recommended",
     "context": "Context",
@@ -42,7 +42,6 @@
     "components": "Components",
     "origin": "Source",
     "no_module": "No module",
-    "related_criteria": "Related criteria",
     "no_open_criteria": "No unspecified criteria.",
     "no_open_scenarios": "No unspecified scenarios.",
     "preconditions": "Preconditions",
@@ -50,11 +49,13 @@
     "actual": "Actual behavior",
     "expected": "Expected behavior",
     "not_decided": "Not decided yet.",
-    "undecided": "Undecided",
-    "as_specified": "As specified",
     "before": "Before",
     "after": "After",
-    "change": { "new": "new", "modified": "modified", "reused": "reused" }
+    "change": {
+      "new": "new",
+      "modified": "modified",
+      "reused": "reused"
+    }
   },
   "cs": {
     "search": "Interaktivní specifikace funkce „{title}“: náhled produktu, architektura s implementací, akceptační kritéria a scénáře, podle modulů dodávky.",
@@ -71,10 +72,10 @@
     "dis_h": "Inspirace odjinud",
     "unresolved": "nespecifikované",
     "gap": "Potvrzené, ale žádný modul ho nedodává.",
-    "proposed_note": "Neschválený návrh.",
     "behavior": "Chování",
     "behavior_proposed": "Navrhované chování",
-    "behavior_open": "Nedořešené chování",
+    "base_state": "Výchozí stav",
+    "show_base": "Zobrazit výchozí stav",
     "to_decide": "K rozhodnutí",
     "recommended": "Doporučeno",
     "context": "Souvislosti",
@@ -99,7 +100,6 @@
     "components": "Komponenty",
     "origin": "Zdroj",
     "no_module": "Žádný modul",
-    "related_criteria": "Související kritéria",
     "no_open_criteria": "Žádná nespecifikovaná kritéria.",
     "no_open_scenarios": "Žádné nespecifikované scénáře.",
     "preconditions": "Předpoklady",
@@ -107,10 +107,12 @@
     "actual": "Aktuální chování",
     "expected": "Očekávané chování",
     "not_decided": "Zatím nerozhodnuto.",
-    "undecided": "Nerozhodnuto",
-    "as_specified": "Podle specifikace",
     "before": "Před",
     "after": "Po",
-    "change": { "new": "nové", "modified": "upravené", "reused": "beze změny" }
+    "change": {
+      "new": "nové",
+      "modified": "upravené",
+      "reused": "beze změny"
+    }
   }
 }

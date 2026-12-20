@@ -10,6 +10,12 @@
 - Question options can be objects: `label`, `impact`, `recommended`, `reason`. Each option is a card;
   the recommended one says "Recommended". Cards have no action: viewing never approves. Plain string
   options and `recommendation` still work; the validator suggests the new form.
+- Scenarios use the same structure and cards: preconditions, steps, actual (defects only), expected,
+  visual, then "To decide" and a collapsed "Context". A decision has one source: the question.
+  An option may carry `expected` and `visual`; clicking its card shows the consequence in the
+  scenario widget, a second click returns to the starting situation. Nothing is approved by it.
+  `scenarios[].alternatives` still render; the validator suggests moving them.
+- Status icons in the style of Lucide (circle-help, circle-alert), inline SVG, replace "?" and "!".
 
 ## 1.3.0 — 2026-12-20
 

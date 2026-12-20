@@ -17,8 +17,13 @@ Answer 5 is "no" → no visual. No decoration, no visual to fill a template.
   system. A diagram fits the one scenario that is about the whole cycle.
 - The visual appears under the expected behaviour. It never replaces the bullets: the definition
   must be complete without it.
-- Short text is no reason to remove a visual. Use interaction (`custom`, alternatives) when trying
-  values or options helps the reader decide.
+- Short text is no reason to remove a visual. Use interaction (`custom`, option visuals) when
+  trying values or options helps the reader decide.
+- Choose the kind from what the scenario is about: time → timeline, state → states, a screen →
+  mockup or `custom`, data → table or change, a running system → `custom` simulation. No kind is
+  a default for every scenario or project.
+- Open decision: the scenario visual shows the neutral starting situation; each option may carry
+  its own visual of the same kind, so the reader compares them in one place.
 
 ## Built-in kinds
 

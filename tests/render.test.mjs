@@ -122,3 +122,37 @@ test('question warnings: no "?", single option, old recommendation', () => {
   assert.match(w, /Q-2: a single option is not a choice/);
   assert.match(w, /Q-3: free-text "recommendation"/);
 });
+
+test('a reason that repeats the impact is a warning', () => {
+  const dir = tempExample('rezervace-mistnosti', (s) => {
+    s.questions[0].options[0].reason = 'Dialog je jednodušší a nabízí méně možností.';
+  });
+  assert.match(renderSpec(dir).warnings.join('\n'), /reason repeats the impact/);
+});
+
+test('old scenario alternatives still render and get a move hint', () => {
+  const dir = tempExample('price-import', (s) => {
+    const q = s.questions.find((x) => x.id === 'Q-2');
+    s.scenarios.find((x) => x.id === 'S-4').alternatives = q.options.map((o, i) => ({ id: `a${i}`, label: o.label, expected: o.expected }));
+    delete q.options;
+  });
+  const r = renderSpec(dir);
+  assert.ok(r.html);
+  assert.match(r.warnings.join('\n'), /S-4: "alternatives" repeat question Q-2; move "expected" and "visual" onto its options/);
+});
+
+test('an option visual is validated like a scenario visual', () => {
+  const dir = tempExample('rezervace-mistnosti', (s) => { s.questions.find((q) => q.id === 'Q-3').options[0].visual = { kind: 'timeline' }; });
+  const r = renderSpec(dir);
+  assert.equal(r.html, null);
+  assert.ok(r.errors.some((e) => e.startsWith('question Q-3.options[0].visual')));
+});
+
+test('status marks are inline icons, not "?" or "!" text', () => {
+  const html = renderSpec(join(EXAMPLES, 'rezervace-mistnosti')).html;
+  assert.match(html, /circle cx="12" cy="12" r="10"/);
+  const app = readFileSync(join(SKILL, 'assets', 'renderer', 'app.js'), 'utf8');
+  assert.doesNotMatch(app, /flag\('\?', [^)]*\) : ''\}<\/button>.*\? \$\{esc/);
+  assert.doesNotMatch(app, />\?<\/text>/);
+  assert.doesNotMatch(app, /class="q-text">\? /);
+});

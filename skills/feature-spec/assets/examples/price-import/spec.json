@@ -11,14 +11,51 @@
     "basis": "the Shopwise admin tables and buttons (fictional reference app)"
   },
   "modules": [
-    { "id": "M1", "name": "Upload and preview", "nodes": ["import-page", "parse-csv", "diff-table"], "criteria": ["AC-1", "AC-2", "AC-4"] },
-    { "id": "M2", "name": "Apply and audit", "nodes": ["apply-endpoint", "price-service", "audit-log"], "criteria": ["AC-3", "AC-5"] }
+    {
+      "id": "M1",
+      "name": "Upload and preview",
+      "nodes": [
+        "import-page",
+        "parse-csv",
+        "diff-table"
+      ],
+      "criteria": [
+        "AC-1",
+        "AC-2",
+        "AC-4"
+      ]
+    },
+    {
+      "id": "M2",
+      "name": "Apply and audit",
+      "nodes": [
+        "apply-endpoint",
+        "price-service",
+        "audit-log"
+      ],
+      "criteria": [
+        "AC-3",
+        "AC-5"
+      ]
+    }
   ],
   "architecture": {
     "clusters": [
-      { "id": "admin", "name": "Admin UI", "kind": "frontend" },
-      { "id": "api", "name": "Catalogue API", "kind": "backend" },
-      { "id": "pkg", "name": "shared/pricing", "kind": "package" }
+      {
+        "id": "admin",
+        "name": "Admin UI",
+        "kind": "frontend"
+      },
+      {
+        "id": "api",
+        "name": "Catalogue API",
+        "kind": "backend"
+      },
+      {
+        "id": "pkg",
+        "name": "shared/pricing",
+        "kind": "package"
+      }
     ],
     "nodes": [
       {
@@ -59,7 +96,11 @@
         "name": "POST /prices/import",
         "cluster": "api",
         "change": "new",
-        "contracts": ["POST /prices/import", "body { rows: { sku: string, price: Money }[] }", "200 { applied: number, skipped: string[] }"],
+        "contracts": [
+          "POST /prices/import",
+          "body { rows: { sku: string, price: Money }[] }",
+          "200 { applied: number, skipped: string[] }"
+        ],
         "impl": {
           "lang": "ts",
           "code": "router.post('/prices/import', requireRole('pricing'), async (req, res) => {\n  const { rows } = parseBody(ImportBody, req.body);\n  const result = await priceService.applyImport(rows, req.user);\n  res.json(result);\n});"
@@ -77,16 +118,57 @@
           "before": "export class PriceService {\n  async setPrice(sku: Sku, price: Money, user: User) {\n    const old = await this.prices.update(sku, price);\n    await this.audit.record({ sku, old, next: price, user });\n  }\n}"
         }
       },
-      { "id": "audit-log", "name": "AuditLog", "cluster": "api", "change": "reused" },
-      { "id": "margin", "name": "margin()", "cluster": "pkg", "change": "reused", "path": "shared/pricing/margin.ts" }
+      {
+        "id": "audit-log",
+        "name": "AuditLog",
+        "cluster": "api",
+        "change": "reused"
+      },
+      {
+        "id": "margin",
+        "name": "margin()",
+        "cluster": "pkg",
+        "change": "reused",
+        "path": "shared/pricing/margin.ts"
+      }
     ],
     "edges": [
-      { "id": "e1", "from": "import-page", "to": "parse-csv" },
-      { "id": "e2", "from": "import-page", "to": "diff-table" },
-      { "id": "e3", "from": "diff-table", "to": "margin", "label": "warn < 15 %" },
-      { "id": "e4", "from": "import-page", "to": "apply-endpoint", "label": "apply", "change": "new" },
-      { "id": "e5", "from": "apply-endpoint", "to": "price-service", "change": "new" },
-      { "id": "e6", "from": "price-service", "to": "audit-log", "label": "who, when, old → new", "change": "new" }
+      {
+        "id": "e1",
+        "from": "import-page",
+        "to": "parse-csv"
+      },
+      {
+        "id": "e2",
+        "from": "import-page",
+        "to": "diff-table"
+      },
+      {
+        "id": "e3",
+        "from": "diff-table",
+        "to": "margin",
+        "label": "warn < 15 %"
+      },
+      {
+        "id": "e4",
+        "from": "import-page",
+        "to": "apply-endpoint",
+        "label": "apply",
+        "change": "new"
+      },
+      {
+        "id": "e5",
+        "from": "apply-endpoint",
+        "to": "price-service",
+        "change": "new"
+      },
+      {
+        "id": "e6",
+        "from": "price-service",
+        "to": "audit-log",
+        "label": "who, when, old → new",
+        "change": "new"
+      }
     ]
   },
   "symbols": [
@@ -125,7 +207,9 @@
       "path": "admin/src/pages/prices/useParsedCsv.ts",
       "lang": "ts",
       "code": "function parseRows(text: string): CsvRow[] {\n  const [head, ...lines] = text.trim().split(/\\r?\\n/);\n  const separator = head.includes(';') ? ';' : ',';\n  return lines.map((line) => {\n    const [sku, price] = line.split(separator);\n    return { sku: sku.trim(), price: toMoney(price.replace(',', '.')) };\n  });\n}",
-      "questions": ["Q-1"]
+      "questions": [
+        "Q-1"
+      ]
     },
     {
       "id": "s-apply",
@@ -136,39 +220,87 @@
       "lang": "ts",
       "code": "function useApplyPrices() {\n  return useMutation((diff: PriceDiff[]) =>\n    http.post(PRICE_IMPORT_PATH, { rows: diff.filter((d) => d.kind === 'change').map((d) => ({ sku: d.sku, price: d.next })) }));\n}"
     },
-    { "id": "s-import-path", "name": "PRICE_IMPORT_PATH", "kind": "operation", "status": "proposed", "node": "apply-endpoint" },
-    { "id": "s-service", "name": "priceService", "kind": "service", "status": "modified", "node": "price-service" }
+    {
+      "id": "s-import-path",
+      "name": "PRICE_IMPORT_PATH",
+      "kind": "operation",
+      "status": "proposed",
+      "node": "apply-endpoint"
+    },
+    {
+      "id": "s-service",
+      "name": "priceService",
+      "kind": "service",
+      "status": "modified",
+      "node": "price-service"
+    }
   ],
   "criteria": [
     {
       "id": "AC-1",
       "name": "Complete preview",
-      "definition": ["The preview lists every changed SKU.", "The preview lists every unchanged SKU.", "The preview lists every unknown SKU.", "Nothing is saved before the preview."],
+      "definition": [
+        "The preview lists every changed SKU.",
+        "The preview lists every unchanged SKU.",
+        "The preview lists every unknown SKU.",
+        "Nothing is saved before the preview."
+      ],
       "status": "confirmed",
-      "nodes": ["diff-table", "parse-csv"]
+      "nodes": [
+        "diff-table",
+        "parse-csv"
+      ]
     },
     {
       "id": "AC-2",
       "name": "Low margin warning",
       "value": "< 15 %",
-      "definition": ["A row is flagged when the margin drops below 15 %.", "A flagged row is unticked."],
+      "definition": [
+        "A row is flagged when the margin drops below 15 %.",
+        "A flagged row is unticked."
+      ],
       "status": "confirmed",
-      "nodes": ["diff-table", "margin"]
+      "nodes": [
+        "diff-table",
+        "margin"
+      ]
     },
     {
       "id": "AC-3",
       "name": "Apply ticked rows",
-      "definition": ["Apply changes only the ticked rows.", "All changes run in one transaction."],
+      "definition": [
+        "Apply changes only the ticked rows.",
+        "All changes run in one transaction."
+      ],
       "status": "confirmed",
-      "nodes": ["apply-endpoint", "price-service"]
+      "nodes": [
+        "apply-endpoint",
+        "price-service"
+      ]
     },
-    { "id": "AC-4", "name": "Import access", "definition": ["Only Pricing managers can open the import."], "status": "confirmed", "nodes": ["import-page"] },
+    {
+      "id": "AC-4",
+      "name": "Import access",
+      "definition": [
+        "Only Pricing managers can open the import."
+      ],
+      "status": "confirmed",
+      "nodes": [
+        "import-page"
+      ]
+    },
     {
       "id": "AC-5",
       "name": "Audit log",
-      "definition": ["Each applied change is in the audit log.", "The record contains the old and the new price."],
+      "definition": [
+        "Each applied change is in the audit log.",
+        "The record contains the old and the new price."
+      ],
       "status": "confirmed",
-      "nodes": ["audit-log", "price-service"]
+      "nodes": [
+        "audit-log",
+        "price-service"
+      ]
     }
   ],
   "scenarios": [
@@ -177,21 +309,73 @@
       "title": "Two changed prices",
       "kind": "normal",
       "status": "confirmed",
-      "criteria": ["AC-1", "AC-3"],
-      "preconditions": ["The catalogue has 3 teas.", "The CSV changes 2 prices."],
-      "steps": ["Eva uploads the file.", "Eva presses Apply."],
-      "expected": ["2 prices change.", "The third row shows \"unchanged\"."],
+      "criteria": [
+        "AC-1",
+        "AC-3"
+      ],
+      "preconditions": [
+        "The catalogue has 3 teas.",
+        "The CSV changes 2 prices."
+      ],
+      "steps": [
+        "Eva uploads the file.",
+        "Eva presses Apply."
+      ],
+      "expected": [
+        "2 prices change.",
+        "The third row shows \"unchanged\"."
+      ],
       "visual": {
         "kind": "compare",
         "before": {
           "label": "Catalogue now",
-          "columns": ["SKU", "Name", "Price"],
-          "rows": [["T-100", "Sencha 100 g", "189 Kč"], ["T-200", "Assam 100 g", "149 Kč"], ["T-300", "Rooibos 100 g", "129 Kč"]]
+          "columns": [
+            "SKU",
+            "Name",
+            "Price"
+          ],
+          "rows": [
+            [
+              "T-100",
+              "Sencha 100 g",
+              "189 Kč"
+            ],
+            [
+              "T-200",
+              "Assam 100 g",
+              "149 Kč"
+            ],
+            [
+              "T-300",
+              "Rooibos 100 g",
+              "129 Kč"
+            ]
+          ]
         },
         "after": {
           "label": "After apply",
-          "columns": ["SKU", "Name", "Price"],
-          "rows": [["T-100", "Sencha 100 g", "209 Kč"], ["T-200", "Assam 100 g", "149 Kč"], ["T-300", "Rooibos 100 g", "139 Kč"]]
+          "columns": [
+            "SKU",
+            "Name",
+            "Price"
+          ],
+          "rows": [
+            [
+              "T-100",
+              "Sencha 100 g",
+              "209 Kč"
+            ],
+            [
+              "T-200",
+              "Assam 100 g",
+              "149 Kč"
+            ],
+            [
+              "T-300",
+              "Rooibos 100 g",
+              "139 Kč"
+            ]
+          ]
         }
       }
     },
@@ -200,26 +384,74 @@
       "title": "Margin too low",
       "kind": "edge",
       "status": "confirmed",
-      "criteria": ["AC-2"],
-      "preconditions": ["Sencha costs 170 Kč to buy.", "The CSV sets its price to 189 Kč."],
-      "steps": ["Eva uploads the file."],
-      "expected": ["The row is flagged \"margin 10 %\".", "The row is unticked."],
-      "visual": { "kind": "custom", "file": "visuals/margin-calculator.html", "caption": "Change the price to see when the warning starts." }
+      "criteria": [
+        "AC-2"
+      ],
+      "preconditions": [
+        "Sencha costs 170 Kč to buy.",
+        "The CSV sets its price to 189 Kč."
+      ],
+      "steps": [
+        "Eva uploads the file."
+      ],
+      "expected": [
+        "The row is flagged \"margin 10 %\".",
+        "The row is unticked."
+      ],
+      "visual": {
+        "kind": "custom",
+        "file": "visuals/margin-calculator.html",
+        "caption": "Change the price to see when the warning starts."
+      }
     },
     {
       "id": "S-3",
       "title": "Access by role",
       "kind": "edge",
       "status": "confirmed",
-      "criteria": ["AC-4"],
-      "preconditions": ["Users have different roles."],
-      "steps": ["A user opens Catalogue → Import prices.", "The user tries to apply a file."],
-      "expected": ["Only a Pricing manager can apply.", "Others see a read-only page or no page."],
+      "criteria": [
+        "AC-4"
+      ],
+      "preconditions": [
+        "Users have different roles."
+      ],
+      "steps": [
+        "A user opens Catalogue → Import prices.",
+        "The user tries to apply a file."
+      ],
+      "expected": [
+        "Only a Pricing manager can apply.",
+        "Others see a read-only page or no page."
+      ],
       "visual": {
         "kind": "matrix",
-        "rows": ["Pricing manager", "Catalogue editor", "Support"],
-        "cols": ["See import", "Preview", "Apply"],
-        "cells": [["✓", "✓", "✓"], ["✓", "✓", "—"], ["—", "—", "—"]]
+        "rows": [
+          "Pricing manager",
+          "Catalogue editor",
+          "Support"
+        ],
+        "cols": [
+          "See import",
+          "Preview",
+          "Apply"
+        ],
+        "cells": [
+          [
+            "✓",
+            "✓",
+            "✓"
+          ],
+          [
+            "✓",
+            "✓",
+            "—"
+          ],
+          [
+            "—",
+            "—",
+            "—"
+          ]
+        ]
       }
     },
     {
@@ -227,31 +459,73 @@
       "title": "Unknown SKU",
       "kind": "failure",
       "status": "open",
-      "criteria": ["AC-1"],
-      "preconditions": ["The CSV has SKU T-999.", "T-999 is not in the catalogue."],
-      "steps": ["Eva uploads the file."],
-      "expected": null,
-      "alternatives": [
-        { "id": "skip", "label": "List and skip", "expected": ["The row shows \"unknown SKU\".", "The row is never applied."] },
-        { "id": "create", "label": "Offer to create", "expected": ["The row offers \"Create product\".", "The button opens the product form."] }
-      ]
+      "criteria": [
+        "AC-1"
+      ],
+      "preconditions": [
+        "The CSV has SKU T-999.",
+        "T-999 is not in the catalogue."
+      ],
+      "steps": [
+        "Eva uploads the file."
+      ],
+      "expected": null
     }
   ],
   "questions": [
-    { "id": "Q-1", "text": "Which CSV formats must we accept?", "affects": ["parse-csv"], "options": ["Only our template", "Any supplier file with column mapping"] },
-    { "id": "Q-2", "text": "What happens with SKUs that are not in the catalogue?", "affects": ["S-4"] }
+    {
+      "id": "Q-1",
+      "text": "Which CSV formats must we accept?",
+      "affects": [
+        "parse-csv"
+      ],
+      "options": [
+        "Only our template",
+        "Any supplier file with column mapping"
+      ]
+    },
+    {
+      "id": "Q-2",
+      "text": "What happens with SKUs that are not in the catalogue?",
+      "affects": [
+        "S-4"
+      ],
+      "options": [
+        {
+          "label": "List and skip",
+          "expected": [
+            "The row shows \"unknown SKU\".",
+            "The row is never applied."
+          ],
+          "impact": "Eva fixes the SKU in the file."
+        },
+        {
+          "label": "Offer to create",
+          "expected": [
+            "The row offers \"Create product\".",
+            "The button opens the product form."
+          ],
+          "impact": "Eva adds the product during the import."
+        }
+      ]
+    }
   ],
   "discovery": [
     {
       "name": "Shopify bulk editor",
       "mechanism": "Shows the edited values in a grid and saves only after one explicit Save.",
-      "modules": ["M1"],
+      "modules": [
+        "M1"
+      ],
       "url": "https://help.shopify.com/en/manual/products/bulk-editing-products"
     },
     {
       "name": "GitHub pull request diff",
       "mechanism": "Shows old and new lines side by side; nothing changes until an explicit merge.",
-      "modules": ["M1", "M2"],
+      "modules": [
+        "M1",
+        "M2"
+      ],
       "url": "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-comparing-branches-in-pull-requests"
     }
   ],

@@ -90,6 +90,11 @@ export function validateSpec(input, opts = {}) {
       altIds.add(a.id);
       if (a.visual) checkVisual(a.visual, `scenario ${sc.id}.alternatives.${a.id}.visual`, errors, opts.dir);
     }
+    if (list(sc.alternatives).length) {
+      const mine = list(spec.questions).filter((x) => list(x.affects).includes(sc.id));
+      const q = mine.find((x) => list(x.options).length) || mine[0];
+      warnings.push(q ? `scenario ${sc.id}: "alternatives" repeat question ${q.id}; move "expected" and "visual" onto its options and remove the alternatives` : `scenario ${sc.id}: "alternatives" without a question; add a question that affects ${sc.id} and put the choices on its options`);
+    }
   }
   for (const q of list(spec.questions)) {
     for (const id of list(q.affects)) if (!anyId.has(id)) errors.push(`question ${q.id}.affects: unknown id "${id}"`);
@@ -99,6 +104,9 @@ export function validateSpec(input, opts = {}) {
     if (options.length === 1) warnings.push(`question ${q.id}: a single option is not a choice; ask without options or add the real alternatives`);
     const labels = options.map((o) => o.label.trim().toLowerCase());
     if (new Set(labels).size !== labels.length) warnings.push(`question ${q.id}: two options have the same label`);
+    options.forEach((o, i) => { if (o.visual) checkVisual(o.visual, `question ${q.id}.options[${i}].visual`, errors, opts.dir); });
+    const shared = (a, b) => { const w = (t) => new Set(String(t).toLowerCase().match(/\p{L}{4,}/gu) || []); const x = w(a), y = w(b); return x.size && [...x].filter((v) => y.has(v)).length / x.size; };
+    options.forEach((o) => { if (o.reason && o.impact && shared(o.reason, o.impact) >= 0.6) warnings.push(`question ${q.id}: option "${o.label}": the reason repeats the impact; give another argument or leave the reason out`); });
     if (q.recommendation && options.some((o) => o.recommended)) warnings.push(`question ${q.id}: "recommendation" repeats the recommended option; remove it`);
     else if (q.recommendation && options.length) warnings.push(`question ${q.id}: free-text "recommendation"; mark the option with "recommended" and "reason"`);
   }
