@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSpec } from './validate.mjs';
+import { loadUiStrings } from './strings.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ASSETS = join(here, '..', '..', 'assets', 'renderer');
@@ -75,7 +76,8 @@ export function renderSpec(dirOrFile) {
   const styles = readFileSync(join(ASSETS, 'styles.css'), 'utf8');
   const app = readFileSync(join(ASSETS, 'app.js'), 'utf8');
   const lang = spec.lang || 'en';
-  const t = uiStrings(lang);
+  const { t, warnings: textWarnings } = loadUiStrings(lang, dir);
+  warnings.push(...textWarnings);
   const payload = { spec, derived, fragments, images, lang, t };
   const search = t.search.replace('{title}', spec.title);
 
@@ -98,11 +100,7 @@ export function renderSpec(dirOrFile) {
 }
 
 /** UI strings for a language; English fills any key a language lacks. */
-export function uiStrings(lang) {
-  const all = JSON.parse(readFileSync(join(ASSETS, 'strings.json'), 'utf8'));
-  if (!all[lang]) throw new Error(`unsupported lang: ${lang}`);
-  return { ...all.en, ...all[lang] };
-}
+export const uiStrings = (lang, dir) => loadUiStrings(lang, dir).t;
 
 // One pass, so text inside inserted values is never treated as a placeholder.
 function fill(template, values) {

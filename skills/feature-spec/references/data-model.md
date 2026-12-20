@@ -11,7 +11,7 @@ reference between items, and coverage. Fix every error; read every warning.
 | `id` | kebab-case slug. Never change it after the first publish. |
 | `title` | ≤ 80 chars. The feature's name, not a sentence. |
 | `definition` | 1–2 sentences: what it does, for whom. |
-| `lang` | Interface language of the artifact: `en` (default) or `cs`. Set it to the language the user writes in, and write all spec text in that language. Code stays as it is. |
+| `lang` | Language of the artifact, BCP 47 (`en` default, `cs`, `de`, `pt-BR`). Set it to the language the user writes in, and write all spec text in that language. Code stays as it is. Interface text: built in for `en` and `cs` (also `cs-CZ`); any other language reads `ui-strings.json` next to the spec, created by `hfa.mjs strings <dir>` and translated by you. Keep its keys and `{placeholders}`. Without it the interface is English and `render` warns. |
 | `updated` | YYYY-MM-DD, local date. |
 | `publication` | `{url, slug, version}` after publishing. Stable identity for updates. |
 | `illustrative` | `true` when there is no source code to read. Comparisons are then marked as illustrative. |

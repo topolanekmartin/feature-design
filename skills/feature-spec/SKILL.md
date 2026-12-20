@@ -22,7 +22,7 @@ section logic: the renderer owns them.
 
 ```bash
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" context
-node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" init docs/specs/<id> --id <id> --title "<title>" --definition "<one sentence>"
+node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" init docs/specs/<id> --id <id> --lang <user language> --title "<title>" --definition "<one sentence>"
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" validate docs/specs/<id>
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" render docs/specs/<id>
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" handoff docs/specs/<id> [--module M1] [--out docs/specs/<id>/handoff.md]
@@ -66,7 +66,10 @@ errors to you. Without the hook, run `render` yourself.
 - An alternative explored in a scenario never changes the confirmed spec.
 - Omit a section that has no meaningful content. Never fill a template. Every visible element
   must carry information the reader cannot get elsewhere on the page.
-- Language: set `lang` to the user's language (`en` or `cs`) and write the spec text in it.
+- Language: the language the user writes in, any language. Set `lang` (BCP 47: `de`, `pt-BR`) and write
+  all spec text in it. Interface text is built in for `en` and `cs`; for another language run
+  `hfa.mjs strings <dir>` and translate the values of `ui-strings.json`. A reader needs another
+  language → translate the spec text and set `lang`; ids, statuses and code stay.
   The interface text comes from the renderer, not from you.
 
 ## Load when needed

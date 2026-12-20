@@ -70,6 +70,7 @@ Command line (also used by the agent):
 node skills/feature-spec/scripts/hfa.mjs validate docs/specs/<id>
 node skills/feature-spec/scripts/hfa.mjs render   docs/specs/<id>
 node skills/feature-spec/scripts/hfa.mjs handoff  docs/specs/<id> --module M1
+node skills/feature-spec/scripts/hfa.mjs strings  docs/specs/<id>   # interface text to translate
 ```
 
 **Publishing.** When you ask, Claude publishes `artifact.html` with Claude Code's built-in
@@ -92,6 +93,9 @@ file is the input for `superpowers:writing-plans`.
 | `skills/feature-spec/assets/renderer/` | immutable template, CSS design tokens, vanilla JS runtime |
 | `skills/feature-spec/assets/schema/` | JSON Schema of the spec |
 | `skills/feature-spec/assets/examples/` | four complete specs, one of them in Czech |
+
+**Language.** The artifact is in the language you write in. Interface text is built in for English and
+Czech. For any other language the agent translates it once into `ui-strings.json` next to the spec.
 | `skills/feature-spec/scripts/` | zero-dependency Node.js CLI and library |
 | `agents/spec-reviewer.md` | independent reviewer |
 | `hooks/` | activation hint, validate and re-render after edits |

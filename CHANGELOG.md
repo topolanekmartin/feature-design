@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Any language: `lang` takes a BCP 47 tag. Interface text is built in for en and cs; other languages
+  use a translated `ui-strings.json` (`hfa.mjs strings <dir>` creates it). Without it the interface is
+  English and `render` warns. `init --lang` sets the language.
+
 ## 1.3.0 — 2026-12-20
 
 - Criteria have a short `name`, an optional key `value` and a complete `definition` in bullets. The list

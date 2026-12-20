@@ -6,6 +6,7 @@
 //   node hfa.mjs validate <dir|spec.json>
 //   node hfa.mjs render <dir|spec.json> [--out <file>]
 //   node hfa.mjs handoff <dir|spec.json> [--module <id>] [--out <file>]
+//   node hfa.mjs strings <dir>      interface text to translate for a language without built-in text
 //
 // Exit codes: 0 ok, 1 spec errors, 2 usage error.
 
@@ -15,6 +16,7 @@ import { loadSpec, renderToFile } from './lib/render.mjs';
 import { validateSpec } from './lib/validate.mjs';
 import { buildHandoff } from './lib/handoff.mjs';
 import { buildContext, formatContext } from './lib/context.mjs';
+import { builtInFor, writeStringsTemplate, UI_FILE } from './lib/strings.mjs';
 
 const SCHEMA_URL = 'https://github.com/feature-design/feature-design/schema/spec.schema.json';
 
@@ -35,7 +37,7 @@ function report(errors, warnings) {
 
 function usage(msg) {
   if (msg) console.error(msg);
-  console.error('usage: hfa.mjs <init|validate|render|handoff> <dir|spec.json> [options]\n       hfa.mjs context [dir] [--json]');
+  console.error('usage: hfa.mjs <init|validate|render|handoff|strings> <dir|spec.json> [options]\n       hfa.mjs context [dir] [--json]');
   process.exit(2);
 }
 
@@ -60,6 +62,7 @@ try {
       version: 1,
       id: flags.id,
       title: flags.title,
+      ...(typeof flags.lang === 'string' && { lang: flags.lang }),
       definition: typeof flags.definition === 'string' ? flags.definition : 'Not defined yet.',
       updated: new Date().toLocaleDateString('sv-SE'),
       modules: [],
@@ -72,6 +75,12 @@ try {
     };
     writeFileSync(file, JSON.stringify(spec, null, 2) + '\n');
     console.log(`created ${file}`);
+  } else if (cmd === 'strings') {
+    const { spec, dir } = loadSpec(target);
+    const lang = spec.lang || 'en';
+    if (builtInFor(lang)) { console.log(`"${lang}" has built-in interface text; nothing to translate`); process.exit(0); }
+    const { file, created } = writeStringsTemplate(dir);
+    console.log(created ? `created ${file}: translate every value into "${lang}". Keep the keys and the {placeholders}` : `${UI_FILE} exists; edit it, never overwrite it`);
   } else if (cmd === 'validate') {
     const { spec, dir } = loadSpec(target);
     const { errors, warnings } = validateSpec(spec, { dir });

@@ -80,7 +80,8 @@ test('every language has the same UI string keys as English', () => {
   const all = JSON.parse(readFileSync(join(SKILL, 'assets', 'renderer', 'strings.json'), 'utf8'));
   const keys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? keys(v, `${p}${k}.`) : [`${p}${k}`])).sort();
   for (const lang of Object.keys(all)) assert.deepEqual(keys(all[lang]), keys(all.en), lang);
-  for (const lang of Object.keys(all)) assert.match(readFileSync(join(SKILL, 'assets', 'schema', 'spec.schema.json'), 'utf8'), new RegExp(`"${lang}"`), lang);
+  const pattern = new RegExp(JSON.parse(readFileSync(join(SKILL, 'assets', 'schema', 'spec.schema.json'), 'utf8')).properties.lang.pattern);
+  for (const lang of Object.keys(all)) assert.match(lang, pattern, lang);
 });
 
 test('lang "cs" renders a Czech interface; default stays English', () => {
@@ -94,9 +95,9 @@ test('lang "cs" renders a Czech interface; default stays English', () => {
   assert.match(en, />Acceptance criteria</);
 });
 
-test('an unsupported lang is a validation error', () => {
+test('a malformed lang is a validation error', () => {
   const dir = tempExample('webhook-retries');
   const p = join(dir, 'spec.json');
-  writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), lang: 'xx' }));
+  writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), lang: 'English' }));
   assert.equal(renderSpec(dir).html, null);
 });
