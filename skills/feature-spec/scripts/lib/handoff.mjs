@@ -3,12 +3,13 @@
 // confirmed or explicitly marked content; open items are listed as blockers.
 
 import { validateSpec } from './validate.mjs';
+import { rowsToText } from './code.mjs';
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const CHANGE = { new: '+', modified: '~', reused: '=' };
 
-export function buildHandoff(spec, { moduleId, specPath } = {}) {
-  const { errors, derived } = validateSpec(spec);
+export function buildHandoff(input, { moduleId, specPath, dir } = {}) {
+  const { errors, derived, spec } = validateSpec(input, { dir });
   if (errors.length) throw new Error(`spec has errors; run validate first:\n- ${errors.join('\n- ')}`);
   const modules = list(spec.modules);
   const chosen = moduleId ? modules.filter((m) => m.id === moduleId) : modules;
@@ -19,6 +20,8 @@ export function buildHandoff(spec, { moduleId, specPath } = {}) {
   const scenarios = new Map(list(spec.scenarios).map((s) => [s.id, s]));
   const questions = new Map(list(spec.questions).map((q) => [q.id, q]));
   const symbols = list(spec.symbols);
+
+  const viewOf = (n, m) => derived.views[`n:${n.id}`][m.id] || derived.views[`n:${n.id}`].all;
 
   const out = [];
   out.push(`# Implementation handoff: ${spec.title}`, '');
@@ -67,10 +70,15 @@ export function buildHandoff(spec, { moduleId, specPath } = {}) {
     out.push('');
     const withCode = list(m.nodes).map((id) => nodes.get(id)).filter((n) => n.impl);
     if (withCode.length) {
-      out.push('### Implementation skeletons', '', 'Lines that start with `+` are proposed, `~` modified, others exist today.', '');
-      for (const n of withCode) out.push(`#### ${n.name}`, '', '```' + (n.impl.lang || ''), n.impl.code, '```', '');
+      out.push('### Implementation skeletons', '', 'A `diff` block compares today\'s code with the proposal. Other blocks show the result.', '');
+      for (const n of withCode) {
+        const v = viewOf(n, m);
+        out.push(`#### ${n.name}`, '');
+        if (v.diff && !v.verified) out.push('The compared code is illustrative. Check it against the source first.', '');
+        out.push('```' + (v.diff ? 'diff' : n.impl.lang || ''), rowsToText(v.diff || v.code, !!v.diff), '```', '');
+      }
     }
-    const rel = symbols.filter((s) => s.status !== 'existing' && withCode.some((n) => new RegExp(`\\b${escapeRe(s.name)}\\b`).test(n.impl.code)));
+    const rel = symbols.filter((s) => s.status !== 'existing' && withCode.some((n) => new RegExp(`\\b${escapeRe(s.name)}\\b`).test(rowsToText(viewOf(n, m).code))));
     if (rel.length) {
       out.push('### Symbols to add or change', '');
       for (const s of rel) out.push(`- ${s.status === 'proposed' ? '+' : '~'} \`${s.signature || s.name}\`${s.path ? ` in \`${s.path}\`` : ''}${s.summary ? ` — ${s.summary}` : ''}`);
@@ -80,11 +88,14 @@ export function buildHandoff(spec, { moduleId, specPath } = {}) {
     for (const id of list(m.criteria)) {
       const c = criteria.get(id);
       const covered = m.id === 'all' || derived.coverage[id].includes(m.id);
-      out.push(`- ${derived.marker[id] === '?' ? '? ' : ''}**${c.id}** ${c.text}${covered ? '' : ' _(claimed, but this module plans none of its nodes; confirm with the owner)_'}`);
+      out.push(`- ${derived.marker[id] === '?' ? '? ' : ''}**${c.id}** ${criterion(c)}${covered ? '' : ' _(claimed, but this module plans none of its nodes; confirm with the owner)_'}`);
+      for (const d of c.definition) out.push(`  - ${d}`);
       for (const sid of derived.scenariosByCriterion[id]) {
         const s = scenarios.get(sid);
-        out.push(`  - ${s.id} ${s.title} (${s.kind})`);
-        out.push(`    - Given ${s.given}`, `    - When ${s.when}`, `    - Then ${s.then ?? '? not decided'}`);
+        out.push(`  - Scenario ${s.id}: ${s.title} (${s.kind})`);
+        for (const [label, items] of [['Preconditions', s.preconditions], ['Steps', s.steps], ['Actual behavior', s.actual], ['Expected behavior', s.expected ?? ['? not decided']]]) {
+          if (items?.length) out.push(`    - ${label}`, ...items.map((t) => `      - ${t}`));
+        }
       }
     }
     out.push('');
@@ -93,12 +104,14 @@ export function buildHandoff(spec, { moduleId, specPath } = {}) {
   const uncovered = [...criteria.values()].filter((c) => derived.marker[c.id] === '!');
   if (modules.length && uncovered.length) {
     out.push('## Confirmed criteria without a delivery module', '');
-    for (const c of uncovered) out.push(`- ! **${c.id}** ${c.text}`);
+    for (const c of uncovered) out.push(`- ! **${c.id}** ${criterion(c)}`, ...c.definition.map((d) => `  - ${d}`));
     out.push('');
   }
   out.push('---', 'Next step: write an implementation plan from this handoff (with Superpowers: `superpowers:writing-plans`).', '');
   return out.join('\n');
 }
+
+const criterion = (c) => `${c.name}${c.value ? ` — ${c.value}` : ''}`;
 
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

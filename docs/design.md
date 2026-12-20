@@ -1,4 +1,4 @@
-# Design notes, v1.1
+# Design notes, v1.3
 
 ## Existing mechanisms reused
 
@@ -32,6 +32,12 @@ out what the application is, then decide how to build it. Mapping: marker files 
 repository profile ↔ build plan; form of the spec and preview ↔ build. Not taken over: one package
 per technology, and failure when nothing matches. An unknown project is a normal result.
 
+Implementation analogy: **Go to Definition and Peek** in code editors —
+https://code.visualstudio.com/docs/editor/editingevolved. Principle: the reader stays in the main
+code and opens one definition at a time, with a way back. Mapping: symbol in the skeleton ↔
+`symbols[]` or a node; nested detail ↔ peek; path ↔ navigation history. Not taken over: language
+parsing. Links are names declared in the spec, so the same renderer works for every language.
+
 ## Decisions
 
 | Decision | Reason |
@@ -42,6 +48,15 @@ per technology, and failure when nothing matches. An unknown project is a normal
 | Preview and custom visuals as fragments in shadow DOM | feature-specific look without touching the standard layout; no style leaks |
 | Fragment scripts emitted as real inline `<script>` | the artifact CSP may block `eval`/`new Function` |
 | Coverage = claim + shared node | criteria stay independent of modules; a claim without responsibility is visible |
+| Short name and complete definition are separate fields | a name cut from a long text loses conditions; two fields keep the list short and the requirement exact |
+| Text checks are warnings | recommended lengths are not limits; meaning comes first |
+| Old text fields are converted when read, never split automatically | splitting sentences by rule can change an approved requirement |
+| Diff computed from `before` and `code` | hand-written line markers cannot show removed code and drift from the result |
+| `before` checked against the source file | the reader must be able to trust the comparison; otherwise it is labelled illustrative |
+| A mismatch is a warning, not an error | the source changes when the feature is implemented; the spec must still render |
+| A link exists only when its target has content | no dead links; computed in `lib/code.mjs`, tested without a browser |
+| Ids stay in the data only | they help references and tools, not readers; names carry the relation |
+| Diagram layout ignores the context | positions stay the same when the reader switches modules |
 | Hooks in `hooks/hooks.json`, not in skill frontmatter | plugin-level hooks are documented for plugins; the edit hook exits at once for non-spec files, so the cost while inactive is one Node start per edit and zero context |
 | Repository profile computed on demand, never stored | no settings per project; nothing can go stale |
 | The profile names files to read and does not quote them | repository text must not enter the context as instructions from a hook |
@@ -53,6 +68,9 @@ per technology, and failure when nothing matches. An unknown project is a normal
 ## Known limits (v1)
 
 - Architecture layout is a column per cluster. Very wide systems scroll horizontally.
+- Links match names, not language semantics. Two different symbols with one name share one link.
+- The comparison of `before` with the source ignores whitespace and checks lines in order. It does
+  not prove that `before` is complete.
 - The repository scan covers three directory levels and 400 directories. It knows common stacks only.
 - The prompt classifier is a keyword heuristic (EN, CZ). The skill description is the main
   activation path.

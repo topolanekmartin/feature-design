@@ -1,5 +1,5 @@
 // Minimal JSON Schema validator for the subset used by spec.schema.json.
-// Supported: type, const, enum, pattern, minLength, maxLength, required,
+// Supported: type, const, enum, pattern, minLength, maxLength, minItems, required,
 // properties, additionalProperties:false, items, $ref (local "#/$defs/..").
 // Zero dependencies on purpose: plugin install does not run npm install.
 
@@ -54,6 +54,7 @@ function walk(s, v, path, root, errors) {
       else if (s.additionalProperties === false) errors.push(`${at}: unknown property "${key}"`);
     }
   }
+  if (Array.isArray(v) && s.minItems !== undefined && v.length < s.minItems) errors.push(`${at}: needs at least ${s.minItems} item(s)`);
   if (Array.isArray(v) && s.items) {
     v.forEach((item, i) => walk(s.items, item, `${path}[${i}]`, root, errors));
   }

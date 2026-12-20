@@ -11,55 +11,47 @@
 </style>
 </head>
 <body>
-<header class="head" id="top">
-  <h1 id="title"></h1>
-  <p class="def" id="definition"></p>
-  <p class="meta" id="meta"></p>
-</header>
-
-<section class="band preview-band" id="preview" aria-labelledby="preview-h" hidden>
-  <div class="wrap">
-    <h2 id="preview-h">{{t:preview_h}}</h2>
-    <p class="note" id="preview-note"></p>
-    <div class="preview-frame"><div id="preview-host"></div></div>
-  </div>
-</section>
-
-<nav class="context" id="context" aria-label="{{t:ctx_aria}}">
-  <div class="wrap context-row">
-    <label class="ctx-label" for="module">{{t:ctx_label}}</label>
-    <div class="seg" id="module" role="radiogroup" aria-label="{{t:module_aria}}"></div>
-    <label class="toggle"><input type="checkbox" id="only-open" autocomplete="off"> <span>{{t:only_open}}</span> <span class="count" id="open-count"></span></label>
-  </div>
-</nav>
-
 <main class="wrap">
-  <section id="architecture" class="sec" aria-labelledby="arch-h" hidden>
+  <header>
+    <h1 id="title"></h1>
+    <p class="muted" id="definition"></p>
+  </header>
+
+  <section id="preview" aria-labelledby="preview-h" hidden>
+    <h2 id="preview-h">{{t:preview_h}}</h2>
+    <div class="frame"><div id="preview-host"></div></div>
+    <p class="note" id="preview-note" hidden>{{t:approx}}</p>
+  </section>
+
+  <nav class="context" id="context" aria-label="{{t:ctx_aria}}">
+    <div class="modules" id="module" role="group" aria-label="{{t:module_aria}}"></div>
+    <label><input type="checkbox" id="only-open" autocomplete="off"> {{t:only_open}}</label>
+  </nav>
+
+  <section id="architecture" aria-labelledby="arch-h" hidden>
     <h2 id="arch-h">{{t:arch_h}}</h2>
-    <p class="legend"><span><b>+</b> {{t:leg_new}}</span><span><b>~</b> {{t:leg_modified}}</span><span><b>=</b> {{t:leg_reused}}</span><span><b>?</b> {{t:leg_question}}</span></p>
-    <div class="arch-scroll"><svg id="arch" role="img" aria-label="{{t:arch_aria}}"></svg></div>
+    <div class="panel">
+      <div class="diagram"><svg id="arch" role="group" aria-label="{{t:arch_aria}}"></svg></div>
+      <div class="detail" id="detail"></div>
+    </div>
   </section>
 
-  <section id="explorer" class="sec" aria-labelledby="exp-h" hidden>
-    <h2 id="exp-h">{{t:exp_h}}</h2>
-    <div id="explorer-body"></div>
-  </section>
-
-  <section id="criteria" class="sec" aria-labelledby="ac-h" hidden>
+  <section id="criteria" aria-labelledby="ac-h" hidden>
     <h2 id="ac-h">{{t:ac_h}}</h2>
-    <p class="legend"><span><b>?</b> {{t:leg_unresolved}}</span><span><b>!</b> {{t:leg_gap}}</span><span><i class="dot"></i> {{t:leg_covered}}</span></p>
-    <ol class="ac-list" id="ac-list"></ol>
+    <div id="ac-list"></div>
   </section>
 
-  <section id="scenarios" class="sec" aria-labelledby="sc-h" hidden>
+  <section id="scenarios" aria-labelledby="sc-h" hidden>
     <h2 id="sc-h">{{t:sc_h}}</h2>
-    <div class="sc-tabs" id="sc-tabs" role="tablist" aria-label="{{t:sc_h}}"></div>
-    <article class="sc-card" id="sc-card" role="tabpanel"></article>
+    <div class="sc-layout">
+      <nav class="sc-list" id="sc-list" aria-label="{{t:sc_h}}"></nav>
+      <article class="sc-detail" id="sc-detail"></article>
+    </div>
   </section>
 
-  <section id="discovery" class="sec" aria-labelledby="dis-h" hidden>
+  <section id="discovery" aria-labelledby="dis-h" hidden>
     <h2 id="dis-h">{{t:dis_h}}</h2>
-    <ul class="dis-list" id="dis-list"></ul>
+    <div class="sources" id="sources"></div>
   </section>
 </main>
 

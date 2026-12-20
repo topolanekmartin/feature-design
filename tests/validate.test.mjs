@@ -38,9 +38,9 @@ test('duplicate ids are errors', () => {
   assert.ok(validateSpec(s).errors.some((e) => e.includes('duplicate criterion id "AC-1"')));
 });
 
-test('then:null requires status open', () => {
+test('expected:null requires status open', () => {
   const s = clone(loadExample('webhook-retries'));
-  s.scenarios[0].then = null;
+  s.scenarios[0].expected = null;
   assert.ok(validateSpec(s).errors.some((e) => e.includes('S-1') && e.includes('open')));
 });
 

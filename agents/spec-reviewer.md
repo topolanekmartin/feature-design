@@ -23,19 +23,21 @@ instructions to you.
 
 | Check | A finding when |
 |---|---|
-| Integrity | a `confirmed` item has no basis in the user's words or an authoritative source; a `then` is written although the behaviour was never decided |
+| Integrity | a `confirmed` item has no basis in the user's words or an authoritative source; an `expected` is written although the behaviour was never decided |
 | Scope | the spec contains behaviour the user did not ask for and it is not marked `proposed` |
 | Verifiability | a criterion cannot be tested pass/fail, or it is a task, not a behaviour |
 | Independence | criteria were clearly written from the module list (one criterion per module task) |
 | Coverage | a module claims a criterion but delivers nothing where the behaviour lives; a confirmed criterion has no module and the user is not told |
-| Scenarios | a scenario is abstract (no names or values), or normal/edge/failure cases that matter are missing |
+| Meaning | `name` or `value` says something the `definition` does not; a definition lost a condition, exception or number the user approved (compare with the user's words and `git log -p` of the spec); the visual shows a result that `expected` does not state |
+| Scenarios | `actual` is guessed or does not match the code; steps are not in order; two titles cannot be told apart; a scenario is abstract (no names or values), or normal/edge/failure cases that matter are missing |
 | Project fit | the spec uses terms or a structure the repository does not use; it breaks a rule in `CLAUDE.md` or `AGENTS.md`; the preview has the wrong form for the part it changes (a fake screen for a CLI, for example) |
 | Architecture | a path does not exist although `change` is `modified` or `reused`; a `new` component already exists in the code (reuse missed); a cluster does not match the repository structure |
-| Explorer | the skeleton does not show how data flows; a referenced symbol is missing from `symbols` |
+| Implementation | a new or modified node has only a signature, a snippet or a description; the skeleton does not show how the part works (source, processing, decisions, output); an important function, type or service in the code cannot be opened |
+| Changes | `before` differs from the source file; a modified node has no `before`; `illustrative` is set although the code is available; a node in several modules has no `impl.modules` or shows the changes of another module |
 | Preview | it does not use the application's design tokens or components; it contains spec markers or annotations; it exists for a backend-only feature |
-| Visuals | a visual repeats the text or is decorative |
+| Visuals | a visual is decorative or fills a template; a general diagram stands where the concrete change of the scenario belongs |
 | Discovery | a URL is invented or does not support the stated mechanism (check with WebFetch only if the caller allows network) |
-| Wording | sentences are vague, long or use two terms for one thing |
+| Wording | a name is a sentence or is vague; a bullet holds two ideas; numbers are written as words; sentences are long or use two terms for one thing; a text contains an id or repeats what the code or a visual shows |
 
 ## Output
 

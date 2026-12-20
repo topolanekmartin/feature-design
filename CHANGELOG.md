@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.3.0 — 2026-12-20
+
+- Criteria have a short `name`, an optional key `value` and a complete `definition` in bullets. The list
+  shows the name and the value; the definition opens on demand.
+- Scenarios use `preconditions`, `steps`, optional `actual` and `expected` in place of Given / When / Then.
+- New visual `change`: values before and after. Visuals stand under the expected behavior.
+- Writing rules for scanning: one idea per sentence, 3–10 words, digits, bullets.
+- The validator reports long or duplicate names, long or joined sentences, and a key value that is
+  missing in the definition.
+- The architecture opens on the component with the most criteria. Diagrams fit their content.
+- The comparison of a module that builds on another module is verified through that module.
+- Old specs (`text`, `given`, `when`, `then`) still render, with a warning.
+
+## 1.2.0 — 2026-12-20
+
+- New look: neutral palette, one accent, one spacing scale. No badges, legends or visible ids;
+  details open on demand.
+- Architecture and implementation are one section. Edges have their own ports and tracks and never
+  pass behind a component. Names wrap instead of being cut.
+- Implementation shows a complete skeleton. Functions, types and services open like
+  "Go to definition", one detail at a time, with a path back.
+- Proposal / Changes: the renderer computes the diff from `before` and `code`, for the entire
+  feature or one module (`impl.modules`). `before` is checked against the source file; an
+  unverified comparison is labelled as illustrative.
+- The validator reports missing or thin skeletons, missing `before`, symbols without content and
+  paths that do not exist.
+- Scenario list instead of tabs.
+- Old specs with `+ ` and `~ ` line markers still render, with a warning.
+
 ## 1.1.0 — 2026-12-20
 
 - Works in any software project: `hfa.mjs context` profiles the repository (kinds, parts, guide

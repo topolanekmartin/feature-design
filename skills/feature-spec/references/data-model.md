@@ -14,6 +14,7 @@ reference between items, and coverage. Fix every error; read every warning.
 | `lang` | Interface language of the artifact: `en` (default) or `cs`. Set it to the language the user writes in, and write all spec text in that language. Code stays as it is. |
 | `updated` | YYYY-MM-DD, local date. |
 | `publication` | `{url, slug, version}` after publishing. Stable identity for updates. |
+| `illustrative` | `true` when there is no source code to read. Comparisons are then marked as illustrative. |
 | `preview` | `{file, fidelity, basis}`. Omit for backend-only features. |
 
 ## Ids
@@ -21,6 +22,10 @@ reference between items, and coverage. Fix every error; read every warning.
 - Criteria `AC-<n>`, scenarios `S-<n>`, questions `Q-<n>`. Numbers only grow.
 - Modules `M1`, `M2`… Nodes, edges, symbols, clusters: short kebab-case names.
 - Ids are references. Change one only together with every reference to it.
+- The short name and the complete definition are separate fields: criteria `name`, `value?`,
+  `definition[]`; scenarios `title`, `preconditions[]`, `steps[]`, `actual[]?`, `expected[]`. Rules:
+  [criteria-and-scenarios.md](criteria-and-scenarios.md).
+- The artifact never shows ids. Never write an id into visible text; use the name of the item.
 
 ## Statuses
 
@@ -48,24 +53,31 @@ module ──nodes──▶ architecture node ◀──nodes── criterion ◀
 - `scenarios[].criteria`: the criteria the scenario demonstrates. The reverse link
   (criterion → scenarios) is derived.
 
-## Markers the renderer derives
+## Symbols in the artifact
 
-| Marker | Meaning |
+| Symbol | Meaning |
 |---|---|
-| `?` | status `open`, `then: null`, or a question affects the item |
+| `?` | not specified: status `open`, `expected: null`, or a question affects the item |
 | `!` | confirmed criterion that no module covers |
-| `proposed` tag | your proposal, not confirmed |
+| `+` `~` `=` | new, modified, reused component |
 
-"Unresolved only" shows items with `?` or `!`. It never affects the product preview.
+There are no others. `proposed` shows as "Proposal, not approved" in the opened criterion or
+scenario, so also name your proposals in chat.
+
+"Unspecified only" shows items with `?`. It never affects the product preview.
 
 ## Implementation code
 
-`nodes[].impl.code` and `symbols[].code` are skeletons. Prefix lines:
+| Field | Content |
+|---|---|
+| `impl.code`, `symbols[].code` | the result after the entire feature, without line markers |
+| `impl.before`, `symbols[].before` | the same part today, copied from the file in `path` |
+| `impl.modules[]` | `{module, code, before?}`: the result of one module, for a node in several modules |
+| `symbols[].node` | the node that implements the symbol; used instead of `code` |
 
-- `+ ` proposed line, `~ ` modified line, no prefix: exists today.
+The renderer derives the diff and the links. How to write the code: [architecture.md](architecture.md).
 
-Any identifier equal to a `symbols[].name` becomes a link to that symbol. Declare a symbol for
-each function, hook, type or component the reader may want to open. Do not declare trivial ones.
+Old specs that mark lines with `+ ` and `~ ` still render. Convert them when you next change them.
 
 ## Minimal valid spec
 

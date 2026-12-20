@@ -6,8 +6,20 @@
   "definition": "Failed webhook deliveries to merchant endpoints are retried with backoff, and an endpoint that keeps failing is paused instead of retried forever.",
   "updated": "2026-12-16",
   "modules": [
-    { "id": "M1", "name": "Retry scheduler", "summary": "Store each attempt and schedule the next one with backoff.", "nodes": ["dispatcher", "attempts-table", "retry-worker"], "criteria": ["AC-1", "AC-2", "AC-3"] },
-    { "id": "M2", "name": "Endpoint circuit breaker", "summary": "Pause an endpoint after repeated failures and resume it by probe.", "nodes": ["endpoint-health", "retry-worker", "endpoints-table"], "criteria": ["AC-4", "AC-5"] }
+    {
+      "id": "M1",
+      "name": "Retry scheduler",
+      "summary": "Store each attempt and schedule the next one with backoff.",
+      "nodes": ["dispatcher", "attempts-table", "retry-worker"],
+      "criteria": ["AC-1", "AC-2", "AC-3"]
+    },
+    {
+      "id": "M2",
+      "name": "Endpoint circuit breaker",
+      "summary": "Pause an endpoint after repeated failures and resume it by probe.",
+      "nodes": ["dispatcher", "endpoint-health", "retry-worker", "endpoints-table"],
+      "criteria": ["AC-4", "AC-5"]
+    }
   ],
   "architecture": {
     "clusters": [
@@ -18,13 +30,88 @@
     ],
     "nodes": [
       { "id": "event-bus", "name": "payment events", "cluster": "core", "change": "reused", "summary": "Kafka topic payments.events." },
-      { "id": "dispatcher", "name": "Dispatcher", "cluster": "hooks", "change": "modified", "path": "services/webhooks/src/dispatcher.go", "summary": "Records every attempt. Hands failures to the retry queue.",
-        "impl": { "lang": "go", "code": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n+\tif !d.health.Allow(ep.ID) {\n+\t\treturn d.attempts.Park(ctx, ev, ep, ReasonPaused)\n+\t}\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n+\tatt := d.attempts.Record(ctx, ev, ep, res)\n+\td.health.Observe(ep.ID, res)\n~\tif res.Retryable() {\n+\t\treturn d.queue.Schedule(ctx, att.Next(Backoff))\n\t}\n\treturn nil\n}" } },
-      { "id": "retry-worker", "name": "Retry worker", "cluster": "hooks", "change": "new", "path": "services/webhooks/src/retry/worker.go", "summary": "Pulls due attempts and calls Dispatcher.Deliver again." },
-      { "id": "endpoint-health", "name": "EndpointHealth", "cluster": "hooks", "change": "new", "path": "services/webhooks/src/health/breaker.go", "summary": "Circuit breaker per endpoint: closed, open, half-open.", "questions": ["Q-1"],
-        "impl": { "lang": "go", "code": "+type EndpointHealth struct {\n+\tstore  BreakerStore\n+\tpolicy BreakerPolicy // 10 failures in 15 min opens the breaker\n+}\n+\n+func (h *EndpointHealth) Allow(id EndpointID) bool\n+func (h *EndpointHealth) Observe(id EndpointID, res DeliveryResult)" } },
-      { "id": "attempts-table", "name": "delivery_attempts", "cluster": "infra", "change": "new", "summary": "Postgres table, 30 days retention.", "contracts": ["delivery_attempts(id, event_id, endpoint_id, n, status, http_code, next_at, created_at)"] },
-      { "id": "endpoints-table", "name": "endpoints", "cluster": "infra", "change": "modified", "contracts": ["+ breaker_state text", "+ paused_at timestamptz"] },
+      {
+        "id": "dispatcher",
+        "name": "Dispatcher",
+        "cluster": "hooks",
+        "change": "modified",
+        "path": "services/webhooks/src/dispatcher.go",
+        "summary": "Records every attempt. Hands failures to the retry queue.",
+        "impl": {
+          "lang": "go",
+          "code": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event, n int) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tif !d.health.Allow(ep.ID) {\n\t\treturn d.attempts.Park(ctx, ev, ep, ReasonPaused)\n\t}\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\td.health.Observe(ep.ID, res)\n\tatt := NewAttempt(ev, ep, n, res)\n\tif res.Retryable() {\n\t\tatt.NextAt = nextAttempt(n)\n\t}\n\treturn d.attempts.Record(ctx, att)\n}",
+          "before": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\tif res.Code >= 300 {\n\t\tlog.Warn(\"webhook failed\", \"event\", ev.ID)\n\t}\n\treturn nil\n}",
+          "modules": [
+            {
+              "module": "M1",
+              "code": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event, n int) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\tatt := NewAttempt(ev, ep, n, res)\n\tif res.Retryable() {\n\t\tatt.NextAt = nextAttempt(n)\n\t}\n\treturn d.attempts.Record(ctx, att)\n}"
+            },
+            {
+              "module": "M2",
+              "code": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event, n int) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tif !d.health.Allow(ep.ID) {\n\t\treturn d.attempts.Park(ctx, ev, ep, ReasonPaused)\n\t}\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\td.health.Observe(ep.ID, res)\n\tatt := NewAttempt(ev, ep, n, res)\n\tif res.Retryable() {\n\t\tatt.NextAt = nextAttempt(n)\n\t}\n\treturn d.attempts.Record(ctx, att)\n}",
+              "before": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event, n int) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\tatt := NewAttempt(ev, ep, n, res)\n\tif res.Retryable() {\n\t\tatt.NextAt = nextAttempt(n)\n\t}\n\treturn d.attempts.Record(ctx, att)\n}"
+            }
+          ]
+        }
+      },
+      {
+        "id": "retry-worker",
+        "name": "Retry worker",
+        "cluster": "hooks",
+        "change": "new",
+        "path": "services/webhooks/src/retry/worker.go",
+        "summary": "Pulls due attempts and calls Dispatcher.Deliver again.",
+        "impl": {
+          "lang": "go",
+          "code": "func (w *RetryWorker) Tick(ctx context.Context) error {\n\tdue, err := w.attempts.ClaimDue(ctx, time.Now(), batchSize)\n\tif err != nil {\n\t\treturn err\n\t}\n\tfor _, a := range due {\n\t\tw.pool.Go(func() { w.dispatcher.Deliver(ctx, a.Event, a.N+1) })\n\t}\n\treturn w.unpark(ctx)\n}\n\n// Parked events return in their original order when the breaker closes.\nfunc (w *RetryWorker) unpark(ctx context.Context) error {\n\tfor _, id := range w.health.Closed(ctx) {\n\t\tif err := w.attempts.ReleaseParked(ctx, id); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}",
+          "modules": [
+            {
+              "module": "M1",
+              "code": "func (w *RetryWorker) Tick(ctx context.Context) error {\n\tdue, err := w.attempts.ClaimDue(ctx, time.Now(), batchSize)\n\tif err != nil {\n\t\treturn err\n\t}\n\tfor _, a := range due {\n\t\tw.pool.Go(func() { w.dispatcher.Deliver(ctx, a.Event, a.N+1) })\n\t}\n\treturn nil\n}"
+            },
+            {
+              "module": "M2",
+              "code": "func (w *RetryWorker) Tick(ctx context.Context) error {\n\tdue, err := w.attempts.ClaimDue(ctx, time.Now(), batchSize)\n\tif err != nil {\n\t\treturn err\n\t}\n\tfor _, a := range due {\n\t\tw.pool.Go(func() { w.dispatcher.Deliver(ctx, a.Event, a.N+1) })\n\t}\n\treturn w.unpark(ctx)\n}\n\n// Parked events return in their original order when the breaker closes.\nfunc (w *RetryWorker) unpark(ctx context.Context) error {\n\tfor _, id := range w.health.Closed(ctx) {\n\t\tif err := w.attempts.ReleaseParked(ctx, id); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}",
+              "before": "func (w *RetryWorker) Tick(ctx context.Context) error {\n\tdue, err := w.attempts.ClaimDue(ctx, time.Now(), batchSize)\n\tif err != nil {\n\t\treturn err\n\t}\n\tfor _, a := range due {\n\t\tw.pool.Go(func() { w.dispatcher.Deliver(ctx, a.Event, a.N+1) })\n\t}\n\treturn nil\n}"
+            }
+          ]
+        }
+      },
+      {
+        "id": "endpoint-health",
+        "name": "EndpointHealth",
+        "cluster": "hooks",
+        "change": "new",
+        "path": "services/webhooks/src/health/breaker.go",
+        "summary": "Circuit breaker per endpoint: closed, open, half-open.",
+        "impl": {
+          "lang": "go",
+          "code": "type EndpointHealth struct {\n\tstore  BreakerStore\n\tpolicy BreakerPolicy\n}\n\nfunc (h *EndpointHealth) Allow(id EndpointID) bool {\n\tb := h.store.Get(id)\n\tif b.State == Open && time.Since(b.PausedAt) >= h.policy.Cooldown {\n\t\tb = h.store.Set(id, HalfOpen) // let one probe through\n\t\treturn true\n\t}\n\treturn b.State == Closed\n}\n\nfunc (h *EndpointHealth) Observe(id EndpointID, res DeliveryResult) {\n\tif res.OK() {\n\t\th.store.Set(id, Closed)\n\t\treturn\n\t}\n\tif h.store.FailuresSince(id, h.policy.Window) >= h.policy.MaxFailures {\n\t\th.store.Set(id, Open)\n\t}\n}"
+        },
+        "questions": ["Q-1"]
+      },
+      {
+        "id": "attempts-table",
+        "name": "delivery_attempts",
+        "cluster": "infra",
+        "change": "new",
+        "summary": "Postgres table, 30 days retention.",
+        "impl": {
+          "lang": "sql",
+          "code": "CREATE TABLE delivery_attempts (\n  id          uuid PRIMARY KEY,\n  event_id    uuid NOT NULL,\n  endpoint_id uuid NOT NULL REFERENCES endpoints (id),\n  n           int  NOT NULL,\n  status      text NOT NULL CHECK (status IN ('delivered', 'scheduled', 'parked', 'failed')),\n  http_code   int,\n  next_at     timestamptz,\n  created_at  timestamptz NOT NULL DEFAULT now(),\n  UNIQUE (event_id, endpoint_id, n)\n);\nCREATE INDEX attempts_due ON delivery_attempts (next_at) WHERE status = 'scheduled';"
+        }
+      },
+      {
+        "id": "endpoints-table",
+        "name": "endpoints",
+        "cluster": "infra",
+        "change": "modified",
+        "impl": {
+          "lang": "sql",
+          "code": "CREATE TABLE endpoints (\n  id            uuid PRIMARY KEY,\n  merchant_id   uuid NOT NULL,\n  url           text NOT NULL,\n  breaker_state text NOT NULL DEFAULT 'closed',\n  paused_at     timestamptz\n);",
+          "before": "CREATE TABLE endpoints (\n  id            uuid PRIMARY KEY,\n  merchant_id   uuid NOT NULL,\n  url           text NOT NULL\n);"
+        }
+      },
       { "id": "merchant-endpoint", "name": "Merchant endpoint", "cluster": "ext", "change": "reused" }
     ],
     "edges": [
@@ -38,39 +125,220 @@
     ]
   },
   "symbols": [
-    { "id": "s-backoff", "name": "Backoff", "kind": "config", "status": "proposed", "lang": "go", "code": "+var Backoff = []time.Duration{\n+\t1 * time.Minute, 5 * time.Minute, 30 * time.Minute,\n+\t2 * time.Hour, 6 * time.Hour, 24 * time.Hour,\n+} // then give up: status = failed" },
-    { "id": "s-park", "name": "Park", "kind": "function", "status": "proposed", "signature": "Park(ctx, ev Event, ep Endpoint, reason Reason) error", "summary": "Stores the event as parked. It is delivered when the breaker closes." },
-    { "id": "s-retryable", "name": "Retryable", "kind": "function", "status": "modified", "signature": "func (r DeliveryResult) Retryable() bool", "lang": "go", "code": "func (r DeliveryResult) Retryable() bool {\n~\treturn r.Timeout || r.Code >= 500 || r.Code == 429\n}", "questions": ["Q-2"] },
-    { "id": "s-allow", "name": "Allow", "kind": "function", "status": "proposed", "signature": "Allow(id EndpointID) bool" }
+    {
+      "id": "s-next",
+      "name": "nextAttempt",
+      "kind": "function",
+      "status": "proposed",
+      "path": "services/webhooks/src/retry/backoff.go",
+      "lang": "go",
+      "code": "func nextAttempt(n int) *time.Time {\n\tif n >= len(Backoff) {\n\t\treturn nil // no attempt left: status = failed\n\t}\n\tat := time.Now().Add(Backoff[n])\n\treturn &at\n}"
+    },
+    {
+      "id": "s-backoff",
+      "name": "Backoff",
+      "kind": "config",
+      "status": "proposed",
+      "path": "services/webhooks/src/retry/backoff.go",
+      "lang": "go",
+      "code": "var Backoff = []time.Duration{\n\t1 * time.Minute, 5 * time.Minute, 30 * time.Minute,\n\t2 * time.Hour, 6 * time.Hour, 24 * time.Hour,\n}"
+    },
+    {
+      "id": "s-park",
+      "name": "Park",
+      "kind": "function",
+      "status": "proposed",
+      "path": "services/webhooks/src/retry/attempts.go",
+      "lang": "go",
+      "code": "// Park stores the event. Nothing is sent until ReleaseParked.\nfunc (s *Attempts) Park(ctx context.Context, ev Event, ep Endpoint, why Reason) error {\n\treturn s.insert(ctx, Attempt{EventID: ev.ID, EndpointID: ep.ID, Status: Parked, Reason: why})\n}"
+    },
+    {
+      "id": "s-release",
+      "name": "ReleaseParked",
+      "kind": "function",
+      "status": "proposed",
+      "path": "services/webhooks/src/retry/attempts.go",
+      "lang": "sql",
+      "code": "UPDATE delivery_attempts\nSET status = 'scheduled', next_at = now()\nWHERE endpoint_id = $1 AND status = 'parked';"
+    },
+    {
+      "id": "s-claim",
+      "name": "ClaimDue",
+      "kind": "query",
+      "status": "proposed",
+      "path": "services/webhooks/src/retry/attempts.go",
+      "lang": "sql",
+      "code": "SELECT * FROM delivery_attempts\nWHERE status = 'scheduled' AND next_at <= $1\nORDER BY next_at\nLIMIT $2\nFOR UPDATE SKIP LOCKED;"
+    },
+    {
+      "id": "s-retryable",
+      "name": "Retryable",
+      "kind": "function",
+      "status": "modified",
+      "path": "services/webhooks/src/client/result.go",
+      "lang": "go",
+      "code": "func (r DeliveryResult) Retryable() bool {\n\treturn r.Timeout || r.Code >= 500 || r.Code == 429\n}",
+      "before": "func (r DeliveryResult) Retryable() bool {\n\treturn r.Timeout\n}",
+      "questions": ["Q-2"]
+    },
+    {
+      "id": "s-policy",
+      "name": "BreakerPolicy",
+      "kind": "type",
+      "status": "proposed",
+      "path": "services/webhooks/src/health/policy.go",
+      "lang": "go",
+      "code": "type BreakerPolicy struct {\n\tMaxFailures int           // 10\n\tWindow      time.Duration // 15 min\n\tCooldown    time.Duration // 10 min\n}"
+    },
+    { "id": "s-health", "name": "health", "kind": "service", "status": "proposed", "node": "endpoint-health" },
+    { "id": "s-dispatcher", "name": "dispatcher", "kind": "service", "status": "modified", "node": "dispatcher" },
+    { "id": "s-attempts", "name": "delivery_attempts", "kind": "table", "status": "proposed", "node": "attempts-table" },
+    { "id": "s-endpoints", "name": "endpoints", "kind": "table", "status": "modified", "node": "endpoints-table" }
   ],
   "criteria": [
-    { "id": "AC-1", "text": "A delivery that times out or gets 5xx or 429 is retried after 1 m, 5 m, 30 m, 2 h, 6 h and 24 h.", "status": "confirmed", "source": "merchant docs promise", "nodes": ["dispatcher", "retry-worker"] },
-    { "id": "AC-2", "text": "A 4xx answer other than 429 is not retried.", "status": "confirmed", "source": "product intent", "nodes": ["dispatcher"] },
-    { "id": "AC-3", "text": "Every attempt is stored with its HTTP code for 30 days.", "status": "confirmed", "source": "support team", "nodes": ["attempts-table"] },
-    { "id": "AC-4", "text": "Ten failures within 15 minutes pause the endpoint; new events are parked, not lost.", "status": "confirmed", "source": "incident review", "nodes": ["endpoint-health", "dispatcher"] },
-    { "id": "AC-5", "text": "A paused endpoint is probed every 10 minutes and resumes after one success.", "status": "proposed", "source": "product proposal", "nodes": ["endpoint-health"] },
-    { "id": "AC-6", "text": "The merchant gets an email when the endpoint is paused.", "status": "open", "source": "support team" }
+    {
+      "id": "AC-1",
+      "name": "Retry schedule",
+      "value": "6 retries",
+      "definition": ["A failed delivery is retried 6 times.", "The delays are 1 m, 5 m, 30 m, 2 h, 6 h and 24 h.", "A timeout, a 5xx or a 429 is a failed delivery."],
+      "status": "confirmed",
+      "source": "merchant docs promise",
+      "nodes": ["dispatcher", "retry-worker"]
+    },
+    {
+      "id": "AC-2",
+      "name": "No retry after 4xx",
+      "definition": ["A 4xx answer is not retried.", "The only exception is 429."],
+      "status": "confirmed",
+      "source": "product intent",
+      "nodes": ["dispatcher"]
+    },
+    {
+      "id": "AC-3",
+      "name": "Attempt history",
+      "value": "30 days",
+      "definition": ["Every attempt is stored for 30 days.", "The record contains the HTTP code."],
+      "status": "confirmed",
+      "source": "support team",
+      "nodes": ["attempts-table"]
+    },
+    {
+      "id": "AC-4",
+      "name": "Endpoint pause",
+      "value": "10 failures",
+      "definition": ["10 failures within 15 minutes pause the endpoint.", "New events are parked.", "No event is lost."],
+      "status": "confirmed",
+      "source": "incident review",
+      "nodes": ["endpoint-health", "dispatcher"]
+    },
+    {
+      "id": "AC-5",
+      "name": "Endpoint recovery",
+      "value": "every 10 min",
+      "definition": ["A paused endpoint is probed every 10 minutes.", "One success resumes the delivery."],
+      "status": "proposed",
+      "source": "product proposal",
+      "nodes": ["endpoint-health"]
+    },
+    { "id": "AC-6", "name": "Merchant notification", "definition": ["The merchant gets an email when the endpoint is paused."], "status": "open", "source": "support team" }
   ],
   "scenarios": [
-    { "id": "S-1", "title": "Endpoint recovers on the third attempt", "kind": "normal", "status": "confirmed", "criteria": ["AC-1", "AC-3"],
-      "given": "Event pay_81 for merchant Acme. Acme answers 503 twice.", "when": "The dispatcher delivers pay_81.", "then": "Attempts at 0, +1 m and +6 m; the third gets 200. Three rows in delivery_attempts.",
-      "visual": { "kind": "sequence", "actors": ["Dispatcher", "Retry worker", "Acme endpoint"], "messages": [ { "from": "Dispatcher", "to": "Acme endpoint", "label": "POST #1" }, { "from": "Acme endpoint", "to": "Dispatcher", "label": "503", "tone": "conflict" }, { "from": "Retry worker", "to": "Acme endpoint", "label": "POST #2 after 1 m", "async": true }, { "from": "Acme endpoint", "to": "Retry worker", "label": "503", "tone": "conflict" }, { "from": "Retry worker", "to": "Acme endpoint", "label": "POST #3 after 5 m", "async": true }, { "from": "Acme endpoint", "to": "Retry worker", "label": "200", "tone": "new" } ] } },
-    { "id": "S-2", "title": "Bad signature is not retried", "kind": "edge", "status": "confirmed", "criteria": ["AC-2"],
-      "given": "Acme rejects the payload with 401.", "when": "The dispatcher delivers pay_82.", "then": "One attempt, status failed. No retry is scheduled.",
-      "visual": { "kind": "matrix", "title": "Retry decision by answer", "rows": ["timeout", "500–599", "429", "401 / 403 / 404", "410"], "cols": ["Retry"], "cells": [["✓"], ["✓"], ["✓"], ["—"], ["?"]] } },
-    { "id": "S-3", "title": "Endpoint keeps failing and is paused", "kind": "failure", "status": "confirmed", "criteria": ["AC-4", "AC-5"],
-      "given": "Acme returns 502 for every request.", "when": "The tenth failure happens within 15 minutes.", "then": "The breaker opens. New events are parked. A probe runs every 10 minutes.",
-      "visual": { "kind": "states", "current": "open", "states": [ { "id": "closed", "label": "Closed" }, { "id": "open", "label": "Open (paused)", "tone": "conflict" }, { "id": "half", "label": "Half-open", "tone": "new" } ], "transitions": [ { "from": "closed", "to": "open", "label": "10 failures / 15 min" }, { "from": "open", "to": "half", "label": "probe after 10 min" }, { "from": "half", "to": "closed", "label": "probe 2xx" }, { "from": "half", "to": "open", "label": "probe fails" } ] } },
-    { "id": "S-4", "title": "Merchant is told about the pause", "kind": "failure", "status": "open", "criteria": ["AC-6"],
-      "given": "Acme's endpoint was just paused.", "when": "The breaker opens.", "then": null }
+    {
+      "id": "S-1",
+      "title": "Recovery on third attempt",
+      "kind": "normal",
+      "status": "confirmed",
+      "criteria": ["AC-1", "AC-3"],
+      "preconditions": ["Event pay_81 is for merchant Acme.", "Acme answers 503 twice."],
+      "steps": ["The dispatcher delivers pay_81."],
+      "actual": ["The dispatcher makes 1 attempt.", "It logs the failure.", "The event is lost."],
+      "expected": ["Attempts run at 0, +1 m and +6 m.", "The third attempt gets 200.", "delivery_attempts has 3 rows."],
+      "visual": {
+        "kind": "sequence",
+        "actors": ["Dispatcher", "Retry worker", "Acme endpoint"],
+        "messages": [
+          { "from": "Dispatcher", "to": "Acme endpoint", "label": "POST #1" },
+          { "from": "Acme endpoint", "to": "Dispatcher", "label": "503", "tone": "conflict" },
+          { "from": "Retry worker", "to": "Acme endpoint", "label": "POST #2 after 1 m", "async": true },
+          { "from": "Acme endpoint", "to": "Retry worker", "label": "503", "tone": "conflict" },
+          { "from": "Retry worker", "to": "Acme endpoint", "label": "POST #3 after 5 m", "async": true },
+          { "from": "Acme endpoint", "to": "Retry worker", "label": "200", "tone": "new" }
+        ]
+      }
+    },
+    {
+      "id": "S-2",
+      "title": "Rejected signature",
+      "kind": "edge",
+      "status": "confirmed",
+      "criteria": ["AC-2"],
+      "preconditions": ["Acme rejects the payload with 401."],
+      "steps": ["The dispatcher delivers pay_82."],
+      "expected": ["There is 1 attempt.", "The status is failed.", "No retry is scheduled."],
+      "visual": {
+        "kind": "matrix",
+        "title": "Retry decision by answer",
+        "rows": ["timeout", "500–599", "429", "401 / 403 / 404", "410"],
+        "cols": ["Retry"],
+        "cells": [["✓"], ["✓"], ["✓"], ["—"], ["?"]]
+      }
+    },
+    {
+      "id": "S-3",
+      "title": "Repeated failures",
+      "kind": "failure",
+      "status": "confirmed",
+      "criteria": ["AC-4", "AC-5"],
+      "preconditions": ["Acme returns 502 for every request.", "9 deliveries failed in the last 15 minutes."],
+      "steps": ["The 10th delivery fails."],
+      "expected": ["The breaker opens.", "New events are parked.", "A probe runs every 10 minutes."],
+      "visual": {
+        "kind": "states",
+        "current": "open",
+        "states": [{ "id": "closed", "label": "Closed" }, { "id": "open", "label": "Open (paused)", "tone": "conflict" }, { "id": "half", "label": "Half-open", "tone": "new" }],
+        "transitions": [
+          { "from": "closed", "to": "open", "label": "10 failures / 15 min" },
+          { "from": "open", "to": "half", "label": "probe after 10 min" },
+          { "from": "half", "to": "closed", "label": "probe 2xx" },
+          { "from": "half", "to": "open", "label": "probe fails" }
+        ]
+      }
+    },
+    {
+      "id": "S-4",
+      "title": "Pause notification",
+      "kind": "failure",
+      "status": "open",
+      "criteria": ["AC-6"],
+      "preconditions": ["Acme's endpoint keeps failing."],
+      "steps": ["The breaker opens.", "The endpoint is paused."],
+      "expected": null
+    }
   ],
   "questions": [
-    { "id": "Q-1", "text": "Is the breaker per endpoint URL or per merchant?", "affects": ["AC-4", "endpoint-health"], "options": ["Per endpoint URL", "Per merchant"], "recommendation": "Per endpoint URL; one broken URL must not stop the others." },
+    {
+      "id": "Q-1",
+      "text": "Is the breaker per endpoint URL or per merchant?",
+      "affects": ["AC-4", "endpoint-health"],
+      "options": ["Per endpoint URL", "Per merchant"],
+      "recommendation": "Per endpoint URL; one broken URL must not stop the others."
+    },
     { "id": "Q-2", "text": "Do we retry 410 Gone?", "affects": ["S-2"] },
     { "id": "Q-3", "text": "Who gets the pause email, and how often at most?", "affects": ["AC-6", "S-4"] }
   ],
   "discovery": [
-    { "name": "Stripe webhooks", "mechanism": "Retries for up to 3 days with exponential backoff and emails the account when an endpoint keeps failing.", "modules": ["M1", "M2"], "url": "https://docs.stripe.com/webhooks#retries" },
-    { "name": "Circuit breaker (Martin Fowler)", "mechanism": "Closed, open and half-open states stop calls to a failing dependency and probe it later.", "modules": ["M2"], "url": "https://martinfowler.com/bliki/CircuitBreaker.html" }
-  ]
+    {
+      "name": "Stripe webhooks",
+      "mechanism": "Retries for up to 3 days with exponential backoff and emails the account when an endpoint keeps failing.",
+      "modules": ["M1", "M2"],
+      "url": "https://docs.stripe.com/webhooks#retries"
+    },
+    {
+      "name": "Circuit breaker (Martin Fowler)",
+      "mechanism": "Closed, open and half-open states stop calls to a failing dependency and probe it later.",
+      "modules": ["M2"],
+      "url": "https://martinfowler.com/bliki/CircuitBreaker.html"
+    }
+  ],
+  "illustrative": true
 }

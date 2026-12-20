@@ -1,9 +1,9 @@
 ---
 name: feature-spec
-description: Use when the user wants to design, add or specify a new capability in any software project — web or mobile app, API, CLI, library, game, data pipeline, infrastructure — what it must do, how it looks and behaves, acceptance criteria, scenarios, architecture or delivery modules — or asks to create, update, review or hand off a feature specification. Adapts to the current repository: its stack, conventions, names and existing specs. Keeps one structured spec (JSON) as the source of truth and renders a fixed, interactive HTML artifact with product preview, architecture, implementation explorer, criteria and scenarios. Works alongside superpowers:brainstorming (it leads the conversation; this skill holds the result). Not for bug fixes, small refactoring, running tests, code review or questions about existing code.
+description: Use when the user wants to design, add or specify a new capability in any software project — web or mobile app, API, CLI, library, game, data pipeline, infrastructure — what it must do, how it looks and behaves, acceptance criteria, scenarios, architecture or delivery modules — or asks to create, update, review or hand off a feature specification. Adapts to the current repository: its stack, conventions, names and existing specs. Keeps one structured spec (JSON) as the source of truth and renders a fixed, interactive HTML artifact with product preview, architecture with explorable implementation, criteria and scenarios. Works alongside superpowers:brainstorming (it leads the conversation; this skill holds the result). Not for bug fixes, small refactoring, running tests, code review or questions about existing code.
 license: MIT
 metadata:
-  version: "1.1.0"
+  version: "1.3.0"
 ---
 
 # Feature spec
@@ -54,13 +54,18 @@ errors to you. Without the hook, run `render` yourself.
 - Three states everywhere: `confirmed` (the user or an authoritative source said so),
   `proposed` (your suggestion, not approved), `open` (not decided). Never upgrade a
   status without the user.
-- Expected behaviour not decided → `then: null`, `status: "open"`. Never invent it.
+- Expected behaviour not decided → `expected: null`, `status: "open"`. Never invent it.
 - Do not expand scope silently. New ideas enter as `proposed` and you say so in chat.
 - Derive criteria from intent, user needs, scenarios and constraints, never from the
   module list. Then map modules to them. Coverage = planned responsibility.
 - Architecture comes from the real codebase: real paths, real names, `=` for reused parts.
+- Short names, complete definitions. Rewording never changes an approved requirement: keep every
+  condition, number and exception.
+- Today's code (`before`) is copied from the source file, never written from memory. No source
+  available → `illustrative: true`.
 - An alternative explored in a scenario never changes the confirmed spec.
-- Omit a section that has no meaningful content. Never fill a template.
+- Omit a section that has no meaningful content. Never fill a template. Every visible element
+  must carry information the reader cannot get elsewhere on the page.
 - Language: set `lang` to the user's language (`en` or `cs`) and write the spec text in it.
   The interface text comes from the renderer, not from you.
 

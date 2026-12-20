@@ -25,7 +25,9 @@ Another kind of project → show the thing its user touches, in its natural form
 
 ## Fidelity
 
-The preview must look and behave like the real application, not like documentation.
+The preview must look and behave like the finished application, not like documentation.
+The artifact adds only a thin frame, so the fragment must stand on its own: no explanatory text,
+no decorative background, no heading such as "Preview".
 
 1. Find the place the feature lives in and, for a visual product, the design system and its tokens (colours, type,
    spacing, radius), and the components to reuse.

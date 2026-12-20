@@ -84,8 +84,8 @@ try {
     if (!r.html) { console.log('not rendered: fix the errors'); process.exit(1); }
     console.log(`rendered ${relative(process.cwd(), r.file) || r.file}`);
   } else if (cmd === 'handoff') {
-    const { spec, file } = loadSpec(target);
-    const md = buildHandoff(spec, { moduleId: typeof flags.module === 'string' ? flags.module : undefined, specPath: relative(process.cwd(), file).replace(/\\/g, '/') });
+    const { spec, file, dir } = loadSpec(target);
+    const md = buildHandoff(spec, { moduleId: typeof flags.module === 'string' ? flags.module : undefined, dir, specPath: relative(process.cwd(), file).replace(/\\/g, '/') });
     if (typeof flags.out === 'string') { writeFileSync(flags.out, md); console.log(`wrote ${flags.out}`); }
     else process.stdout.write(md);
   } else {

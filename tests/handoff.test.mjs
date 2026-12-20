@@ -9,7 +9,7 @@ test('module handoff lists changes, criteria, scenarios and blockers', () => {
   assert.match(md, /## Module M2: Booking dialog warning/);
   assert.match(md, /`\+` \*\*useConflicts\*\*/);
   assert.match(md, /\*\*AC-2\*\*/);
-  assert.match(md, /Given Room Orion has/);
+  assert.match(md, /- Preconditions\n\s+- Room Orion is busy/);
   assert.match(md, /## Open questions that block this scope/);
   assert.match(md, /\*\*Q-2\*\*/); // affects use-conflicts, an M2 node
   assert.doesNotMatch(md, /## Module M1/);
@@ -26,7 +26,7 @@ test('undecided outcomes stay undecided', () => {
   const md = buildHandoff(loadExample('webhook-retries'));
   assert.ok(!md.includes('S-4')); // AC-6 is in no module, so its scenario is not in scope
   const md2 = buildHandoff(loadExample('price-import'), { moduleId: 'M1' });
-  assert.match(md2, /Then \? not decided/);
+  assert.match(md2, /- Expected behavior\n\s+- \? not decided/);
 });
 
 test('unknown module is an error', () => {

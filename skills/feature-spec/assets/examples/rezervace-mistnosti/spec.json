@@ -6,10 +6,27 @@
   "title": "Kolize při rezervaci místnosti",
   "definition": "Zaměstnanec při rezervaci místnosti hned vidí kolizi s existující schůzkou a před uložením si vybere volný čas nebo jinou místnost.",
   "updated": "2026-12-16",
-  "preview": { "file": "preview.html", "fidelity": "approximation", "basis": "rezervační dialog aplikace Deskly (smyšlená referenční aplikace)" },
+  "preview": {
+    "file": "preview.html",
+    "fidelity": "approximation",
+    "basis": "rezervační dialog aplikace Deskly (smyšlená referenční aplikace)"
+  },
   "modules": [
-    { "id": "M1", "name": "API kontroly kolizí", "summary": "Server najde kolize pro požadovaný čas.", "nodes": ["conflicts-endpoint", "booking-repo", "booking-service"], "criteria": ["AC-1", "AC-3", "AC-5"] },
-    { "id": "M2", "name": "Varování v dialogu", "summary": "Dialog ukazuje kolize a volné alternativy už během psaní.", "nodes": ["booking-dialog", "use-conflicts", "conflict-banner"], "edges": ["e-dialog-api"], "criteria": ["AC-1", "AC-2", "AC-4"] }
+    {
+      "id": "M1",
+      "name": "API kontroly kolizí",
+      "summary": "Server najde kolize pro požadovaný čas.",
+      "nodes": ["conflicts-endpoint", "booking-repo", "booking-service"],
+      "criteria": ["AC-1", "AC-3", "AC-5"]
+    },
+    {
+      "id": "M2",
+      "name": "Varování v dialogu",
+      "summary": "Dialog ukazuje kolize a volné alternativy už během psaní.",
+      "nodes": ["booking-dialog", "use-conflicts", "conflict-banner"],
+      "edges": ["e-dialog-api"],
+      "criteria": ["AC-1", "AC-2", "AC-4"]
+    }
   ],
   "architecture": {
     "clusters": [
@@ -18,17 +35,83 @@
       { "id": "data", "name": "Úložiště", "kind": "data" }
     ],
     "nodes": [
-      { "id": "booking-dialog", "name": "BookingDialog", "cluster": "web", "change": "modified", "path": "apps/web/src/bookings/BookingDialog.tsx", "summary": "Načte kolize pro zadaný čas a ukáže je nad tlačítkem Uložit.",
-        "impl": { "lang": "tsx", "code": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n+ const { conflicts, alternatives, status } = useConflicts(roomId, slot);\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Rezervovat místnost\">\n      <SlotPicker value={slot} onChange={setSlot} />\n+     {status === 'conflict' && (\n+       <ConflictBanner conflicts={conflicts} alternatives={alternatives} onPick={setSlot} />\n+     )}\n~     <Button disabled={status !== 'free'} onClick={() => save(roomId, slot)}>Uložit</Button>\n    </Dialog>\n  );\n}" } },
-      { "id": "use-conflicts", "name": "useConflicts", "cluster": "web", "change": "new", "path": "apps/web/src/bookings/useConflicts.ts", "summary": "Dotaz na kolize jedné místnosti a času, se zpožděním během psaní.",
-        "impl": { "lang": "ts", "code": "+ export function useConflicts(roomId: RoomId, slot: Slot): ConflictState {\n+   const debounced = useDebounced(slot, 300);\n+   const { data, isFetching } = useQuery({\n+     queryKey: ['conflicts', roomId, debounced],\n+     queryFn: () => api.bookings.conflicts({ roomId, ...debounced }),\n+   });\n+   return toConflictState(data, isFetching);\n+ }" }, "questions": ["Q-2"] },
-      { "id": "conflict-banner", "name": "ConflictBanner", "cluster": "web", "change": "new", "path": "apps/web/src/bookings/ConflictBanner.tsx", "summary": "Vypíše kolizi a nejvýš tři volné alternativy." },
+      {
+        "id": "booking-dialog",
+        "name": "BookingDialog",
+        "cluster": "web",
+        "change": "modified",
+        "path": "apps/web/src/bookings/BookingDialog.tsx",
+        "summary": "Načte kolize pro zadaný čas a ukáže je nad tlačítkem Uložit.",
+        "impl": {
+          "lang": "tsx",
+          "code": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n  const { status, conflicts, alternatives } = useConflicts(roomId, slot);\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Rezervovat místnost\">\n      <SlotPicker value={slot} onChange={setSlot} />\n      {status === 'conflict' && (\n        <ConflictBanner conflicts={conflicts} alternatives={alternatives} onPick={setSlot} />\n      )}\n      <Button disabled={status !== 'free'} onClick={() => save({ roomId, ...slot })}>Uložit</Button>\n    </Dialog>\n  );\n}",
+          "before": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Rezervovat místnost\">\n      <SlotPicker value={slot} onChange={setSlot} />\n      <Button onClick={() => save({ roomId, ...slot })}>Uložit</Button>\n    </Dialog>\n  );\n}"
+        }
+      },
+      {
+        "id": "use-conflicts",
+        "name": "useConflicts",
+        "cluster": "web",
+        "change": "new",
+        "path": "apps/web/src/bookings/useConflicts.ts",
+        "summary": "Dotaz na kolize jedné místnosti a času, se zpožděním během psaní.",
+        "impl": {
+          "lang": "ts",
+          "code": "export function useConflicts(roomId: RoomId, slot: Slot): ConflictState {\n  const debounced = useDebounced(slot, 300);\n  const { data, isFetching } = useQuery({\n    queryKey: ['conflicts', roomId, debounced],\n    queryFn: () => fetchConflicts(roomId, debounced),\n  });\n  return toConflictState(data, isFetching || debounced !== slot);\n}"
+        },
+        "questions": ["Q-2"]
+      },
+      {
+        "id": "conflict-banner",
+        "name": "ConflictBanner",
+        "cluster": "web",
+        "change": "new",
+        "path": "apps/web/src/bookings/ConflictBanner.tsx",
+        "summary": "Vypíše kolizi a nejvýš tři volné alternativy.",
+        "impl": {
+          "lang": "tsx",
+          "code": "export function ConflictBanner({ conflicts, alternatives, onPick }: ConflictBannerProps) {\n  const first = conflicts[0];\n  return (\n    <Alert>\n      <p>{formatSlot(first)} · {first.ownerName}</p>\n      {alternatives.slice(0, 3).map((slot) => (\n        <Button key={slot.start.toISOString()} onClick={() => onPick(slot)}>\n          {formatSlot(slot)}\n        </Button>\n      ))}\n    </Alert>\n  );\n}"
+        }
+      },
       { "id": "slot-picker", "name": "SlotPicker", "cluster": "web", "change": "reused", "path": "apps/web/src/ui/SlotPicker.tsx" },
-      { "id": "conflicts-endpoint", "name": "GET /rooms/:id/conflicts", "cluster": "api", "change": "new", "path": "services/bookings/src/routes/conflicts.ts", "contracts": ["GET /rooms/{roomId}/conflicts?start=ISO&end=ISO → 200 { conflicts: Booking[], alternatives: Slot[] }"],
-        "impl": { "lang": "ts", "code": "+ router.get('/rooms/:roomId/conflicts', async (req, res) => {\n+   const slot = parseSlot(req.query);\n+   const result = await bookingService.findConflicts(req.params.roomId, slot);\n+   res.json(result);\n+ });" } },
-      { "id": "booking-service", "name": "BookingService", "cluster": "api", "change": "modified", "path": "services/bookings/src/BookingService.ts", "summary": "Přidává findConflicts. create() kolizi odmítne s kódem 409.",
-        "impl": { "lang": "ts", "code": "export class BookingService {\n+ async findConflicts(roomId: RoomId, slot: Slot): Promise<ConflictResult> {\n+   const clashes = await this.repo.overlapping(roomId, slot);\n+   const alternatives = clashes.length ? await this.freeSlotsNear(roomId, slot, 3) : [];\n+   return { conflicts: clashes, alternatives };\n+ }\n\n  async create(input: NewBooking) {\n~   if ((await this.repo.overlapping(input.roomId, input)).length) throw new Conflict409();\n    return this.repo.insert(input);\n  }\n}" } },
-      { "id": "booking-repo", "name": "BookingRepository", "cluster": "data", "change": "modified", "path": "services/bookings/src/BookingRepository.ts", "summary": "Přidává dotaz na překryv v tabulce rezervací." },
+      {
+        "id": "conflicts-endpoint",
+        "name": "GET /rooms/:id/conflicts",
+        "cluster": "api",
+        "change": "new",
+        "path": "services/bookings/src/routes/conflicts.ts",
+        "contracts": ["GET /rooms/{roomId}/conflicts?start=ISO&end=ISO", "200 ConflictResult", "400 konec není po začátku"],
+        "impl": {
+          "lang": "ts",
+          "code": "router.get('/rooms/:roomId/conflicts', async (req, res) => {\n  const slot = parseSlot(req.query);\n  const result = await bookingService.findConflicts(req.params.roomId, slot);\n  res.json(result);\n});"
+        }
+      },
+      {
+        "id": "booking-service",
+        "name": "BookingService",
+        "cluster": "api",
+        "change": "modified",
+        "path": "services/bookings/src/BookingService.ts",
+        "summary": "Přidává findConflicts. create() kolizi odmítne s kódem 409.",
+        "impl": {
+          "lang": "ts",
+          "code": "export class BookingService {\n  async findConflicts(roomId: RoomId, slot: Slot): Promise<ConflictResult> {\n    const conflicts = await this.repo.overlapping(roomId, slot);\n    const alternatives = conflicts.length ? await this.freeSlotsNear(roomId, slot, 3) : [];\n    return { conflicts, alternatives };\n  }\n\n  async create(input: NewBooking): Promise<Booking> {\n    const conflicts = await this.repo.overlapping(input.roomId, input);\n    if (conflicts.length) throw new ConflictError(conflicts);\n    return this.repo.insert(input);\n  }\n}",
+          "before": "export class BookingService {\n  async create(input: NewBooking): Promise<Booking> {\n    return this.repo.insert(input);\n  }\n}"
+        }
+      },
+      {
+        "id": "booking-repo",
+        "name": "BookingRepository",
+        "cluster": "data",
+        "change": "modified",
+        "path": "services/bookings/src/BookingRepository.ts",
+        "summary": "Přidává dotaz na překryv v tabulce rezervací.",
+        "impl": {
+          "lang": "ts",
+          "code": "export class BookingRepository {\n  overlapping(roomId: RoomId, slot: Slot): Promise<Booking[]> {\n    return this.db.query(OVERLAPPING_SQL, [roomId, slot.start, slot.end]);\n  }\n\n  insert(input: NewBooking): Promise<Booking> {\n    return this.db.insert('bookings', input);\n  }\n}",
+          "before": "export class BookingRepository {\n  insert(input: NewBooking): Promise<Booking> {\n    return this.db.insert('bookings', input);\n  }\n}"
+        }
+      },
       { "id": "bookings-table", "name": "tabulka bookings", "cluster": "data", "change": "reused" }
     ],
     "edges": [
@@ -42,55 +125,318 @@
     ]
   },
   "symbols": [
-    { "id": "sym-use-conflicts", "name": "useConflicts", "kind": "hook", "status": "proposed", "path": "apps/web/src/bookings/useConflicts.ts", "signature": "useConflicts(roomId: RoomId, slot: Slot): ConflictState", "summary": "Dotaz na kolize se zpožděním. Vrací stav free | conflict | checking." },
-    { "id": "sym-conflict-state", "name": "ConflictState", "kind": "type", "status": "proposed", "path": "apps/web/src/bookings/types.ts", "lang": "ts", "code": "+ type ConflictState = {\n+   status: 'checking' | 'free' | 'conflict';\n+   conflicts: Booking[];\n+   alternatives: Slot[];\n+ };" },
-    { "id": "sym-to-conflict-state", "name": "toConflictState", "kind": "function", "status": "proposed", "lang": "ts", "code": "+ function toConflictState(data?: ConflictResult, fetching = false): ConflictState {\n+   if (fetching || !data) return { status: 'checking', conflicts: [], alternatives: [] };\n+   return { status: data.conflicts.length ? 'conflict' : 'free', ...data };\n+ }" },
-    { "id": "sym-conflict-banner", "name": "ConflictBanner", "kind": "component", "status": "proposed", "path": "apps/web/src/bookings/ConflictBanner.tsx", "signature": "ConflictBanner({ conflicts, alternatives, onPick })" },
-    { "id": "sym-find-conflicts", "name": "findConflicts", "kind": "function", "status": "proposed", "signature": "findConflicts(roomId, slot): Promise<ConflictResult>" },
-    { "id": "sym-free-slots", "name": "freeSlotsNear", "kind": "function", "status": "proposed", "summary": "Stejná místnost, stejný den, stejná délka, nejbližší nejdřív.", "questions": ["Q-1"] },
-    { "id": "sym-overlapping", "name": "overlapping", "kind": "query", "status": "proposed", "path": "services/bookings/src/BookingRepository.ts", "lang": "sql", "code": "+ SELECT * FROM bookings\n+ WHERE room_id = $1\n+   AND tstzrange(starts_at, ends_at) && tstzrange($2, $3)\n+   AND status <> 'cancelled';" },
-    { "id": "sym-slot", "name": "Slot", "kind": "type", "status": "existing", "path": "packages/domain/src/slot.ts", "lang": "ts", "code": "type Slot = { start: Date; end: Date };" },
-    { "id": "sym-use-save", "name": "useSaveBooking", "kind": "hook", "status": "existing", "path": "apps/web/src/bookings/useSaveBooking.ts" }
+    {
+      "id": "sym-conflict-state",
+      "name": "ConflictState",
+      "kind": "type",
+      "status": "proposed",
+      "path": "apps/web/src/bookings/types.ts",
+      "lang": "ts",
+      "code": "type ConflictState = ConflictResult & {\n  status: 'checking' | 'free' | 'conflict';\n};"
+    },
+    {
+      "id": "sym-to-conflict-state",
+      "name": "toConflictState",
+      "kind": "function",
+      "status": "proposed",
+      "path": "apps/web/src/bookings/useConflicts.ts",
+      "lang": "ts",
+      "code": "function toConflictState(data?: ConflictResult, pending = false): ConflictState {\n  if (pending || !data) return { status: 'checking', conflicts: [], alternatives: [] };\n  return { status: data.conflicts.length ? 'conflict' : 'free', ...data };\n}"
+    },
+    {
+      "id": "sym-fetch-conflicts",
+      "name": "fetchConflicts",
+      "kind": "operation",
+      "status": "proposed",
+      "path": "apps/web/src/bookings/api.ts",
+      "lang": "ts",
+      "code": "function fetchConflicts(roomId: RoomId, { start, end }: Slot): Promise<ConflictResult> {\n  return http.get(ROOM_CONFLICTS_PATH, { params: { roomId }, query: { start, end } });\n}"
+    },
+    { "id": "sym-conflicts-path", "name": "ROOM_CONFLICTS_PATH", "kind": "operation", "status": "proposed", "node": "conflicts-endpoint" },
+    {
+      "id": "sym-banner-props",
+      "name": "ConflictBannerProps",
+      "kind": "type",
+      "status": "proposed",
+      "path": "apps/web/src/bookings/ConflictBanner.tsx",
+      "lang": "ts",
+      "code": "type ConflictBannerProps = ConflictResult & {\n  onPick: (slot: Slot) => void;\n};"
+    },
+    {
+      "id": "sym-conflict-result",
+      "name": "ConflictResult",
+      "kind": "type",
+      "status": "proposed",
+      "path": "packages/domain/src/conflicts.ts",
+      "lang": "ts",
+      "code": "type ConflictResult = {\n  conflicts: Booking[];\n  alternatives: Slot[];\n};"
+    },
+    { "id": "sym-booking-service", "name": "bookingService", "kind": "service", "status": "modified", "node": "booking-service" },
+    { "id": "sym-repo", "name": "repo", "kind": "service", "status": "modified", "node": "booking-repo" },
+    {
+      "id": "sym-parse-slot",
+      "name": "parseSlot",
+      "kind": "function",
+      "status": "proposed",
+      "path": "services/bookings/src/routes/conflicts.ts",
+      "lang": "ts",
+      "code": "function parseSlot({ start, end }: Query): Slot {\n  const slot = { start: new Date(start), end: new Date(end) };\n  if (!(slot.start < slot.end)) throw new BadRequest();\n  return slot;\n}"
+    },
+    {
+      "id": "sym-free-slots",
+      "name": "freeSlotsNear",
+      "kind": "function",
+      "status": "proposed",
+      "path": "services/bookings/src/BookingService.ts",
+      "lang": "ts",
+      "code": "async freeSlotsNear(roomId: RoomId, slot: Slot, limit: number): Promise<Slot[]> {\n  const booked = await this.repo.bookingsOfDay(roomId, slot.start);\n  return gapsBetween(booked)\n    .filter((gap) => duration(gap) >= duration(slot))\n    .map((gap) => fitNearest(gap, slot))\n    .sort(byDistanceFrom(slot))\n    .slice(0, limit);\n}",
+      "questions": ["Q-1"]
+    },
+    {
+      "id": "sym-overlapping",
+      "name": "OVERLAPPING_SQL",
+      "kind": "query",
+      "status": "proposed",
+      "path": "services/bookings/src/BookingRepository.ts",
+      "lang": "sql",
+      "code": "SELECT * FROM bookings\nWHERE room_id = $1\n  AND tstzrange(starts_at, ends_at) && tstzrange($2, $3)\n  AND status <> 'cancelled'\nORDER BY starts_at;"
+    },
+    {
+      "id": "sym-conflict-error",
+      "name": "ConflictError",
+      "kind": "class",
+      "status": "proposed",
+      "path": "services/bookings/src/errors.ts",
+      "lang": "ts",
+      "code": "class ConflictError extends HttpError {\n  constructor(readonly conflicts: Booking[]) {\n    super(409);\n  }\n}"
+    },
+    {
+      "id": "sym-slot",
+      "name": "Slot",
+      "kind": "type",
+      "status": "existing",
+      "path": "packages/domain/src/slot.ts",
+      "lang": "ts",
+      "code": "type Slot = { start: Date; end: Date };"
+    }
   ],
   "criteria": [
-    { "id": "AC-1", "text": "Čas, který se překrývá s aktivní rezervací stejné místnosti, ukáže kolizi ještě před uložením.", "status": "confirmed", "source": "uživatel", "nodes": ["conflicts-endpoint", "booking-repo", "booking-dialog", "conflict-banner"] },
-    { "id": "AC-2", "text": "Kolize uvádí organizátora a čas schůzky, pokud schůzka není soukromá.", "status": "confirmed", "source": "uživatel", "nodes": ["conflict-banner"] },
-    { "id": "AC-3", "text": "Server kolizní rezervaci odmítne s kódem 409, i když dva lidé ukládají současně.", "status": "confirmed", "source": "omezení: integrita dat", "nodes": ["booking-service", "booking-repo"] },
-    { "id": "AC-4", "text": "Dialog nabídne nejvýš tři volné časy blízko požadovaného času.", "status": "proposed", "source": "produktový návrh", "nodes": ["conflict-banner", "booking-service"] },
-    { "id": "AC-5", "text": "Zrušená rezervace nikdy nezpůsobí kolizi.", "status": "confirmed", "source": "uživatel", "nodes": ["booking-repo"] },
-    { "id": "AC-6", "text": "Opakovaná rezervace nahlásí každý kolizní výskyt.", "status": "open", "source": "uživatel", "nodes": ["booking-service"] },
-    { "id": "AC-7", "text": "Správce může rezervovat i přes kolizi a organizátor druhé schůzky dostane zprávu.", "status": "confirmed", "source": "tým správy budovy", "nodes": ["booking-service"] }
+    {
+      "id": "AC-1",
+      "name": "Kolize před uložením",
+      "definition": ["Dialog ukáže kolizi ještě před uložením.", "Kolizi způsobí překryv s aktivní rezervací stejné místnosti."],
+      "status": "confirmed",
+      "source": "uživatel",
+      "nodes": ["conflicts-endpoint", "booking-repo", "booking-dialog", "conflict-banner"]
+    },
+    {
+      "id": "AC-2",
+      "name": "Údaje o kolizi",
+      "definition": ["Kolize uvádí organizátora schůzky.", "Kolize uvádí čas schůzky.", "U soukromé schůzky se tyto údaje neukážou."],
+      "status": "confirmed",
+      "source": "uživatel",
+      "nodes": ["conflict-banner"]
+    },
+    {
+      "id": "AC-3",
+      "name": "Odmítnutí na serveru",
+      "value": "409",
+      "definition": ["Server odmítne kolizní rezervaci s kódem 409.", "Platí to i tehdy, když dva lidé ukládají současně."],
+      "status": "confirmed",
+      "source": "omezení: integrita dat",
+      "nodes": ["booking-service", "booking-repo"]
+    },
+    {
+      "id": "AC-4",
+      "name": "Volné alternativy",
+      "value": "max. 3",
+      "definition": ["Dialog nabídne nejvýš 3 volné časy.", "Časy jsou blízko požadovaného času."],
+      "status": "proposed",
+      "source": "produktový návrh",
+      "nodes": ["conflict-banner", "booking-service"]
+    },
+    {
+      "id": "AC-5",
+      "name": "Zrušené rezervace",
+      "definition": ["Zrušená rezervace nikdy nezpůsobí kolizi."],
+      "status": "confirmed",
+      "source": "uživatel",
+      "nodes": ["booking-repo"]
+    },
+    {
+      "id": "AC-6",
+      "name": "Opakovaná rezervace",
+      "definition": ["Opakovaná rezervace nahlásí každý kolizní výskyt."],
+      "status": "open",
+      "source": "uživatel",
+      "nodes": ["booking-service"]
+    },
+    {
+      "id": "AC-7",
+      "name": "Výjimka pro správce",
+      "definition": ["Správce může rezervovat i přes kolizi.", "Organizátor druhé schůzky dostane zprávu."],
+      "status": "confirmed",
+      "source": "tým správy budovy",
+      "nodes": ["booking-service"]
+    }
   ],
   "scenarios": [
-    { "id": "S-1", "title": "Částečný překryv s týmovou schůzkou", "kind": "normal", "status": "confirmed", "criteria": ["AC-1", "AC-2"],
-      "given": "Místnost Orion má „Design sync“ (Anna Nováková) 10:00–11:00.", "when": "Petr zadá pro Orion 10:30–11:30.", "then": "Ukáže se pruh s kolizí „Design sync · Anna Nováková · 10:00–11:00“ a tlačítko Uložit je neaktivní.",
-      "visual": { "kind": "timeline", "start": "09:00", "end": "13:00", "lanes": [ { "label": "Orion dnes", "items": [ { "label": "Design sync", "from": "10:00", "to": "11:00", "tone": "base" } ] }, { "label": "Požadováno", "items": [ { "label": "Petr", "from": "10:30", "to": "11:00", "tone": "conflict" }, { "label": "Petr", "from": "11:00", "to": "11:30", "tone": "new" } ] } ], "caption": "Koliduje jen překrývající se půlhodina." } },
-    { "id": "S-2", "title": "Schůzky těsně za sebou nekolidují", "kind": "edge", "status": "confirmed", "criteria": ["AC-1"],
-      "given": "Orion má „Design sync“ 10:00–11:00.", "when": "Petr zadá 11:00–12:00.", "then": "Žádný pruh s kolizí. Uložit je aktivní.",
-      "visual": { "kind": "timeline", "start": "09:00", "end": "13:00", "lanes": [ { "label": "Orion dnes", "items": [ { "label": "Design sync", "from": "10:00", "to": "11:00" } ] }, { "label": "Požadováno", "items": [ { "label": "Petr", "from": "11:00", "to": "12:00", "tone": "new" } ] } ], "caption": "Konec v 11:00 a začátek v 11:00 se dotýkají, ale nepřekrývají." } },
-    { "id": "S-3", "title": "Dva lidé ukládají stejný čas", "kind": "failure", "status": "confirmed", "criteria": ["AC-3"],
-      "given": "Orion je volný 14:00–15:00. Petr i Jana mají otevřený dialog.", "when": "Oba stisknou Uložit do jedné sekundy.", "then": "Vyhraje první uložení. Druhý dostane 409 a dialog ukáže novou kolizi.",
-      "visual": { "kind": "sequence", "actors": ["Petr", "Jana", "API rezervací", "DB"], "messages": [ { "from": "Petr", "to": "API rezervací", "label": "POST 14:00–15:00" }, { "from": "Jana", "to": "API rezervací", "label": "POST 14:00–15:00" }, { "from": "API rezervací", "to": "DB", "label": "insert (exclusion constraint)" }, { "from": "API rezervací", "to": "Petr", "label": "201 Created", "tone": "new" }, { "from": "API rezervací", "to": "Jana", "label": "409 Conflict", "tone": "conflict" } ] } },
-    { "id": "S-4", "title": "Nabídne se volný čas", "kind": "normal", "status": "proposed", "criteria": ["AC-4"],
-      "given": "Orion je obsazený 10:00–11:00 a volný 11:00–13:00.", "when": "Petr zadá 10:30–11:30.", "then": "Pruh nabídne 11:00–12:00 a 11:30–12:30. Jedno kliknutí čas použije.",
-      "visual": { "kind": "timeline", "start": "09:00", "end": "13:00", "lanes": [ { "label": "Orion dnes", "items": [ { "label": "Design sync", "from": "10:00", "to": "11:00" } ] }, { "label": "Návrh", "items": [ { "label": "11:00", "from": "11:00", "to": "12:00", "tone": "new" } ] }, { "label": "Návrh", "items": [ { "label": "11:30", "from": "11:30", "to": "12:30", "tone": "new" } ] } ] } },
-    { "id": "S-5", "title": "Týdenní rezervace jednou koliduje", "kind": "edge", "status": "open", "criteria": ["AC-6"],
-      "given": "Petr rezervuje Orion každé pondělí v 9:00 na 4 týdny. Ve 3. týdnu je „Porada vedení“.", "when": "Petr stiskne Uložit.", "then": null,
-      "visual": { "kind": "timeline", "start": 1, "end": 5, "lanes": [ { "label": "Pondělí 9:00", "items": [ { "label": "T1", "from": 1, "to": 1.9, "tone": "new" }, { "label": "T2", "from": 2, "to": 2.9, "tone": "new" }, { "label": "T3", "from": 3, "to": 3.9, "tone": "conflict" }, { "label": "T4", "from": 4, "to": 4.9, "tone": "new" } ] } ], "caption": "Týdny 1 až 4." },
+    {
+      "id": "S-1",
+      "title": "Částečný překryv",
+      "kind": "normal",
+      "status": "confirmed",
+      "criteria": ["AC-1", "AC-2"],
+      "preconditions": ["Místnost Orion je obsazená 10:00–11:00.", "Schůzka je „Design sync“, organizuje ji Anna Nováková."],
+      "steps": ["Petr zadá pro Orion 10:30–11:30."],
+      "actual": ["Dialog kolizi neukáže.", "Petr může rezervaci uložit."],
+      "expected": ["Ukáže se pruh „Design sync · Anna Nováková · 10:00–11:00“.", "Tlačítko Uložit je neaktivní."],
+      "visual": {
+        "kind": "timeline",
+        "start": "09:00",
+        "end": "13:00",
+        "lanes": [
+          { "label": "Orion dnes", "items": [{ "label": "Design sync", "from": "10:00", "to": "11:00", "tone": "base" }] },
+          {
+            "label": "Požadováno",
+            "items": [{ "label": "Petr", "from": "10:30", "to": "11:00", "tone": "conflict" }, { "label": "Petr", "from": "11:00", "to": "11:30", "tone": "new" }]
+          }
+        ],
+        "caption": "Koliduje jen překrývající se půlhodina."
+      }
+    },
+    {
+      "id": "S-2",
+      "title": "Schůzky těsně za sebou",
+      "kind": "edge",
+      "status": "confirmed",
+      "criteria": ["AC-1"],
+      "preconditions": ["Orion je obsazený 10:00–11:00."],
+      "steps": ["Petr zadá 11:00–12:00."],
+      "expected": ["Pruh s kolizí se neukáže.", "Tlačítko Uložit je aktivní."],
+      "visual": {
+        "kind": "timeline",
+        "start": "09:00",
+        "end": "13:00",
+        "lanes": [
+          { "label": "Orion dnes", "items": [{ "label": "Design sync", "from": "10:00", "to": "11:00" }] },
+          { "label": "Požadováno", "items": [{ "label": "Petr", "from": "11:00", "to": "12:00", "tone": "new" }] }
+        ],
+        "caption": "Konec v 11:00 a začátek v 11:00 se dotýkají, ale nepřekrývají."
+      }
+    },
+    {
+      "id": "S-3",
+      "title": "Dvě uložení současně",
+      "kind": "failure",
+      "status": "confirmed",
+      "criteria": ["AC-3"],
+      "preconditions": ["Orion je volný 14:00–15:00.", "Petr a Jana mají otevřený dialog."],
+      "steps": ["Petr a Jana stisknou Uložit do 1 sekundy."],
+      "expected": ["První uložení uspěje.", "Druhé uložení dostane 409.", "Dialog ukáže druhému novou kolizi."],
+      "visual": {
+        "kind": "sequence",
+        "actors": ["Petr", "Jana", "API rezervací", "DB"],
+        "messages": [
+          { "from": "Petr", "to": "API rezervací", "label": "POST 14:00–15:00" },
+          { "from": "Jana", "to": "API rezervací", "label": "POST 14:00–15:00" },
+          { "from": "API rezervací", "to": "DB", "label": "insert (exclusion constraint)" },
+          { "from": "API rezervací", "to": "Petr", "label": "201 Created", "tone": "new" },
+          { "from": "API rezervací", "to": "Jana", "label": "409 Conflict", "tone": "conflict" }
+        ]
+      }
+    },
+    {
+      "id": "S-4",
+      "title": "Nabídka volného času",
+      "kind": "normal",
+      "status": "proposed",
+      "criteria": ["AC-4"],
+      "preconditions": ["Orion je obsazený 10:00–11:00.", "Orion je volný 11:00–13:00."],
+      "steps": ["Petr zadá 10:30–11:30."],
+      "expected": ["Pruh nabídne 11:00–12:00 a 11:30–12:30.", "Jedno kliknutí čas použije."],
+      "visual": {
+        "kind": "timeline",
+        "start": "09:00",
+        "end": "13:00",
+        "lanes": [
+          { "label": "Orion dnes", "items": [{ "label": "Design sync", "from": "10:00", "to": "11:00" }] },
+          { "label": "Návrh", "items": [{ "label": "11:00", "from": "11:00", "to": "12:00", "tone": "new" }] },
+          { "label": "Návrh", "items": [{ "label": "11:30", "from": "11:30", "to": "12:30", "tone": "new" }] }
+        ]
+      }
+    },
+    {
+      "id": "S-5",
+      "title": "Kolize v jednom týdnu",
+      "kind": "edge",
+      "status": "open",
+      "criteria": ["AC-6"],
+      "preconditions": ["Petr rezervuje Orion každé pondělí v 9:00.", "Rezervace platí na 4 týdny.", "Ve 3. týdnu je „Porada vedení“."],
+      "steps": ["Petr stiskne Uložit."],
+      "expected": null,
+      "visual": {
+        "kind": "timeline",
+        "start": 1,
+        "end": 5,
+        "lanes": [
+          {
+            "label": "Pondělí 9:00",
+            "items": [
+              { "label": "T1", "from": 1, "to": 1.9, "tone": "new" },
+              { "label": "T2", "from": 2, "to": 2.9, "tone": "new" },
+              { "label": "T3", "from": 3, "to": 3.9, "tone": "conflict" },
+              { "label": "T4", "from": 4, "to": 4.9, "tone": "new" }
+            ]
+          }
+        ],
+        "caption": "Týdny 1 až 4."
+      },
       "alternatives": [
-        { "id": "skip", "label": "Rezervovat jen volné týdny", "then": "Týdny 1, 2 a 4 jsou rezervované. Týden 3 je uvedený jako vynechaný." },
-        { "id": "block", "label": "Zablokovat celou sérii", "then": "Nic se nerezervuje, dokud Petr nezmění 3. týden." }
-      ] },
-    { "id": "S-6", "title": "Zrušená schůzka uvolní čas", "kind": "edge", "status": "confirmed", "criteria": ["AC-5"],
-      "given": "Orion měl „1:1“ 15:00–15:30, teď je zrušená.", "when": "Jana zadá 15:00–15:30.", "then": "Žádný pruh s kolizí. Uložit je aktivní." }
+        { "id": "skip", "label": "Rezervovat jen volné týdny", "expected": ["Týdny 1, 2 a 4 jsou rezervované.", "Týden 3 je uvedený jako vynechaný."] },
+        { "id": "block", "label": "Zablokovat celou sérii", "expected": ["Nic se nerezervuje.", "Petr musí nejdřív změnit 3. týden."] }
+      ]
+    },
+    {
+      "id": "S-6",
+      "title": "Zrušená schůzka",
+      "kind": "edge",
+      "status": "confirmed",
+      "criteria": ["AC-5"],
+      "preconditions": ["Orion měl „1:1“ 15:00–15:30.", "Schůzka „1:1“ je zrušená."],
+      "steps": ["Jana zadá 15:00–15:30."],
+      "expected": ["Pruh s kolizí se neukáže.", "Tlačítko Uložit je aktivní."]
+    }
   ],
   "questions": [
-    { "id": "Q-1", "text": "Mají návrhy obsahovat i jiné místnosti stejné velikosti?", "affects": ["AC-4", "S-4"], "options": ["Jen stejná místnost", "Stejné patro, stejná kapacita"], "recommendation": "Ve v1 jen stejná místnost; pruh zůstane krátký." },
+    {
+      "id": "Q-1",
+      "text": "Mají návrhy obsahovat i jiné místnosti stejné velikosti?",
+      "affects": ["AC-4", "S-4"],
+      "options": ["Jen stejná místnost", "Stejné patro, stejná kapacita"],
+      "recommendation": "Ve v1 jen stejná místnost; pruh zůstane krátký."
+    },
     { "id": "Q-2", "text": "Kontrolujeme kolize během psaní, nebo až při uložení?", "affects": ["use-conflicts"], "options": ["Během psaní (se zpožděním)", "Při uložení"] },
-    { "id": "Q-3", "text": "Co se stane, když koliduje jeden výskyt opakované rezervace?", "affects": ["AC-6", "S-5"], "options": ["Rezervovat jen volné týdny", "Zablokovat celou sérii"] }
+    {
+      "id": "Q-3",
+      "text": "Co se stane, když koliduje jeden výskyt opakované rezervace?",
+      "affects": ["AC-6", "S-5"],
+      "options": ["Rezervovat jen volné týdny", "Zablokovat celou sérii"]
+    }
   ],
   "discovery": [
-    { "name": "Google Kalendář", "mechanism": "„Najít čas“ ukazuje obsazené bloky všech účastníků na jedné společné časové ose.", "modules": ["M2"], "url": "https://support.google.com/calendar/answer/37161" },
-    { "name": "PostgreSQL exclusion constraints", "mechanism": "EXCLUDE USING gist s tstzrange && zajistí, že souběžné překrývající se vložení selže přímo v databázi.", "modules": ["M1"], "url": "https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT" }
-  ]
+    {
+      "name": "Google Kalendář",
+      "mechanism": "„Najít čas“ ukazuje obsazené bloky všech účastníků na jedné společné časové ose.",
+      "modules": ["M2"],
+      "url": "https://support.google.com/calendar/answer/37161"
+    },
+    {
+      "name": "PostgreSQL exclusion constraints",
+      "mechanism": "EXCLUDE USING gist s tstzrange && zajistí, že souběžné překrývající se vložení selže přímo v databázi.",
+      "modules": ["M1"],
+      "url": "https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT"
+    }
+  ],
+  "illustrative": true
 }

@@ -29,12 +29,11 @@ The scan reads file names and manifests only. It runs no project code and stores
 
 1. Title and one-sentence definition
 2. **Product preview**: the feature as its user meets it, with sample data (omitted for internal behaviour)
-3. **Context selector**: entire feature or one delivery module, plus "Unresolved only"
-4. **Architecture**: clusters from the real codebase; `+` new, `~` modified, `=` reused; click a node
-5. **Implementation explorer**: a code skeleton of the selected node; click a symbol to open its definition, then go back with the breadcrumbs
-6. **Acceptance criteria**: stable ids; `?` unresolved, `!` confirmed but no module plans it
-7. **Scenarios**: Given / When / Then with a visualization chosen for the content (timeline, before/after, matrix, tree, states, sequence or a custom mockup); alternatives can be explored without changing the spec
-8. **External discovery**: products and sources that inspired the proposal, with URLs
+3. **Context**: the entire feature or one delivery module, plus "Unspecified only"
+4. **Architecture**: one diagram with clusters from the real codebase; `+` new, `~` modified, `=` reused. Select a component to read its implementation below: a complete skeleton in which functions, types and services open like "Go to definition". **Changes** shows the diff against today's code, for the entire feature or for the selected module
+5. **Acceptance criteria**: a short name and its key value; open a row for the complete definition, scenarios and components. `?` not specified, `!` confirmed but no module delivers it
+6. **Scenarios**: preconditions, steps, actual behavior (only when the feature changes it) and expected behavior in short bullets, with a visualization chosen for the content (value change, timeline, before/after, matrix, tree, states, sequence or a custom mockup); alternatives can be explored without changing the spec
+7. **External discovery**: products and sources that inspired the proposal, with URLs
 
 Open a rendered example: `npm run examples`, then open `skills/feature-spec/assets/examples/*/artifact.html`.
 

@@ -6,11 +6,14 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSchema } from './schema.mjs';
+import { buildViews, inRepo } from './code.mjs';
+import { findRoot } from './context.mjs';
+import { checkText, missingParts, normalizeText } from './text.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_PATH = join(here, '..', '..', 'assets', 'schema', 'spec.schema.json');
 const TONES = ['base', 'new', 'changed', 'conflict', 'open', 'muted'];
-const LIMITS = { nodes: 14, nodeWords: 5, criterionChars: 200 };
+const LIMITS = { nodes: 14, nodeWords: 5, skeletonLines: 4 };
 
 let schemaCache;
 function schema() {
@@ -23,12 +26,18 @@ const list = (v) => (Array.isArray(v) ? v : []);
 /**
  * @param {object} spec parsed spec.json
  * @param {{dir?: string}} opts dir enables file-existence checks
- * @returns {{errors: string[], warnings: string[], derived: object}}
+ * @returns {{errors: string[], warnings: string[], derived: object, spec: object}}
+ *   spec = the input in the current text structure (old specs are converted)
  */
-export function validateSpec(spec, opts = {}) {
-  const errors = validateSchema(schema(), spec);
+export function validateSpec(input, opts = {}) {
+  const errors = validateSchema(schema(), input);
   const warnings = [];
-  if (errors.length) return { errors, warnings, derived: emptyDerived() };
+  if (errors.length) return { errors, warnings, derived: emptyDerived(), spec: input };
+  const { spec, legacy } = normalizeText(input);
+  errors.push(...missingParts(spec));
+  if (errors.length) return { errors, warnings, derived: emptyDerived(), spec };
+  if (legacy.length) warnings.push(`old text format in ${legacy.join(', ')}: use "name", "value", "definition" for criteria and "preconditions", "steps", "actual", "expected" for scenarios`);
+  warnings.push(...checkText(spec, legacy));
 
   const arch = spec.architecture || { clusters: [], nodes: [], edges: [] };
   const sets = {
@@ -55,17 +64,25 @@ export function validateSpec(spec, opts = {}) {
   for (const n of list(arch.nodes)) {
     ref([n.cluster], sets.clusters, `node ${n.id}.cluster`, 'cluster');
     ref(n.questions, sets.questions, `node ${n.id}.questions`, 'question');
+    for (const m of list(n.impl?.modules)) {
+      const where = `node ${n.id}.impl.modules`;
+      ref([m.module], sets.modules, where, 'module');
+      if (sets.modules.has(m.module) && !list(sets.modules.get(m.module).nodes).includes(n.id)) errors.push(`${where}: module ${m.module} does not list this node`);
+    }
     if (n.name.trim().split(/\s+/).length > LIMITS.nodeWords) warnings.push(`node ${n.id}: name is longer than ${LIMITS.nodeWords} words`);
   }
   if (list(arch.nodes).length > LIMITS.nodes) warnings.push(`architecture: ${arch.nodes.length} nodes; above ${LIMITS.nodes} the diagram gets hard to read. Group minor nodes.`);
   for (const e of list(arch.edges)) {
     ref([e.from, e.to], sets.nodes, `edge ${e.id}`, 'node');
   }
-  for (const s of list(spec.symbols)) ref(s.questions, sets.questions, `symbol ${s.id}.questions`, 'question');
+  for (const s of list(spec.symbols)) {
+    ref(s.questions, sets.questions, `symbol ${s.id}.questions`, 'question');
+    if (s.node) ref([s.node], sets.nodes, `symbol ${s.id}.node`, 'node');
+  }
   for (const c of list(spec.criteria)) ref(c.nodes, sets.nodes, `criterion ${c.id}.nodes`, 'node');
   for (const sc of list(spec.scenarios)) {
     ref(sc.criteria, sets.criteria, `scenario ${sc.id}.criteria`, 'criterion');
-    if (sc.then === null && sc.status !== 'open') errors.push(`scenario ${sc.id}: "then" is null, so status must be "open"`);
+    if (sc.expected === null && sc.status !== 'open') errors.push(`scenario ${sc.id}: "expected" is null, so status must be "open"`);
     if (sc.visual) checkVisual(sc.visual, `scenario ${sc.id}.visual`, errors, opts.dir);
     const altIds = new Set();
     for (const a of list(sc.alternatives)) {
@@ -86,6 +103,13 @@ export function validateSpec(spec, opts = {}) {
   }
 
   const derived = derive(spec, sets);
+  if (errors.length) return { errors, warnings, derived, spec };
+
+  const root = opts.dir && findRoot(opts.dir);
+  const code = buildViews(spec, { root });
+  Object.assign(derived, { views: code.views, links: code.links });
+  warnings.push(...code.warnings);
+  checkImplementation(spec, derived, root, warnings);
 
   if (list(spec.modules).length) {
     for (const c of list(spec.criteria)) {
@@ -107,7 +131,23 @@ export function validateSpec(spec, opts = {}) {
   for (const q of list(spec.questions)) {
     if (!list(q.affects).length) warnings.push(`question ${q.id}: affects nothing; link it to the items it blocks`);
   }
-  return { errors, warnings, derived };
+  return { errors, warnings, derived, spec };
+}
+
+/** A skeleton must explain the component; the paths must be real. */
+function checkImplementation(spec, derived, root, warnings) {
+  for (const n of list(spec.architecture?.nodes)) {
+    if (n.path && n.change !== 'new' && root && !spec.illustrative && !inRepo(root, n.path)) warnings.push(`node ${n.id}: ${n.change}, but ${n.path} is not in the repository`);
+    if (n.change === 'reused') continue;
+    const size = n.impl ? n.impl.code.split('\n').filter((l) => l.trim()).length : 0;
+    if (!n.impl && !list(n.contracts).length) warnings.push(`node ${n.id}: ${n.change}, but it has no implementation skeleton or contract`);
+    else if (n.impl && size < LIMITS.skeletonLines) warnings.push(`node ${n.id}: ${size} line(s) of code is a signature, not a skeleton. Show the data source, processing, decisions and output`);
+    if (n.change === 'modified' && n.impl && n.impl.before === undefined && !derived.views[`n:${n.id}`].all.diff) warnings.push(`node ${n.id}: modified, but without "before" the reader cannot see the changes`);
+    const planned = derived.modulesByNode[n.id];
+    if (n.impl && planned.length > 1 && planned.some((m) => !list(n.impl.modules).some((x) => x.module === m))) {
+      warnings.push(`node ${n.id}: modules ${planned.join(', ')} change it; without "impl.modules" each of them shows the changes of the whole feature`);
+    }
+  }
 }
 
 function index(items, what, errors) {
@@ -120,7 +160,7 @@ function index(items, what, errors) {
 }
 
 function emptyDerived() {
-  return { coverage: {}, claimed: {}, marker: {}, scenariosByCriterion: {}, modulesByNode: {}, moduleEdges: {}, questionsByTarget: {}, unresolved: [] };
+  return { coverage: {}, claimed: {}, marker: {}, scenariosByCriterion: {}, modulesByNode: {}, moduleEdges: {}, questionsByTarget: {}, unresolved: [], views: {}, links: {} };
 }
 
 /** Relationships the renderer and the handoff need. Computed here once. */
@@ -156,7 +196,7 @@ export function derive(spec, sets) {
   }
   const unresolved = new Set(Object.keys(d.questionsByTarget));
   for (const c of list(spec.criteria)) if (d.marker[c.id]) unresolved.add(c.id);
-  for (const s of list(spec.scenarios)) if (s.status === 'open' || s.then === null) unresolved.add(s.id);
+  for (const s of list(spec.scenarios)) if (s.status === 'open' || s.expected === null) unresolved.add(s.id);
   // A scenario is unresolved when one of its criteria is.
   for (const s of list(spec.scenarios)) if (list(s.criteria).some((c) => d.marker[c] === '?')) unresolved.add(s.id);
   d.unresolved = [...unresolved].sort();
@@ -180,6 +220,15 @@ export function checkVisual(v, where, errors, dir) {
   switch (v.kind) {
     case 'text':
       if (!isStr(v.text)) errors.push(`${where}: text visual needs "text"`);
+      break;
+    case 'change':
+      if (!isArr(v.items) || !v.items.length) { errors.push(`${where}: change needs "items"`); break; }
+      v.items.forEach((it, i) => {
+        const value = (x) => isStr(x) || typeof x === 'number';
+        if (!isStr(it?.label) || !value(it.from) || !value(it.to)) errors.push(`${where}.items[${i}]: needs "label", "from" and "to"`);
+        else if (it.max !== undefined && !(Number.isInteger(it.max) && it.max <= 10 && [it.from, it.to].every((x) => Number.isInteger(x) && x >= 0 && x <= it.max))) errors.push(`${where}.items[${i}]: "max" is a whole number up to 10, and "from" and "to" are whole numbers from 0 to "max"`);
+        else checkTone(it.tone, `${where}.items[${i}]`, errors);
+      });
       break;
     case 'timeline':
       if (!isArr(v.lanes) || !v.lanes.length) { errors.push(`${where}: timeline needs "lanes"`); break; }

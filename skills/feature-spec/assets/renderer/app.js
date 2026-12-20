@@ -1,61 +1,56 @@
 /* Feature Design — immutable renderer runtime.
    Reads #hfa-data and renders every section. Feature content is data;
-   this file never changes per feature. Vanilla JS, no dependencies. */
+   this file never changes per feature. Vanilla JS, no dependencies.
+   Ids (M1, AC-1, S-1) are references: they never appear in visible text. */
 {
   const DATA = JSON.parse(document.getElementById('hfa-data').textContent);
-  const { spec, derived, fragments, images, t: T = {}, lang = 'en' } = DATA;
+  const { spec, derived, fragments, images, t: T = {} } = DATA;
   /* UI text comes from assets/renderer/strings.json via the data block. */
   const tr = (key, vars = {}) => String(T[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
-  const plural = (key, n) => {
-    const forms = T[key] || [key];
-    const i = lang === 'cs' ? (n === 1 ? 0 : n >= 2 && n <= 4 ? 1 : 2) : n === 1 ? 0 : 1;
-    return String(forms[Math.min(i, forms.length - 1)]).replace('{n}', n);
-  };
-  const word = (group, v) => T[group]?.[v] ?? v;
   const arr = (v) => (Array.isArray(v) ? v : []);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const CHANGE = { new: '+', modified: '~', reused: '=' };
-  const SYM_STATUS = { existing: '=', modified: '~', proposed: '+' };
-  const SYM_CLASS = { existing: 'reused', modified: 'modified', proposed: 'new' };
+  const OP = { new: '+', modified: '~', reused: '=' };
 
-  const arch = spec.architecture || { clusters: [], nodes: [], edges: [] };
-  const modules = arr(spec.modules);
-  const nodes = new Map(arr(arch.nodes).map((n) => [n.id, n]));
-  const symbols = arr(spec.symbols);
-  const symById = new Map(symbols.map((s) => [s.id, s]));
-  const symByName = new Map(symbols.map((s) => [s.name, s]));
-  const criteria = arr(spec.criteria);
-  const critById = new Map(criteria.map((c) => [c.id, c]));
-  const scenarios = arr(spec.scenarios);
-  const scById = new Map(scenarios.map((s) => [s.id, s]));
-  const questions = new Map(arr(spec.questions).map((q) => [q.id, q]));
+  const arch = { clusters: arr(spec.architecture?.clusters), nodes: arr(spec.architecture?.nodes), edges: arr(spec.architecture?.edges) };
+  const byId = (items) => new Map(arr(items).map((x) => [x.id, x]));
+  const modules = arr(spec.modules), criteria = arr(spec.criteria), scenarios = arr(spec.scenarios);
+  const modById = byId(modules), nodes = byId(arch.nodes), symById = byId(spec.symbols), critById = byId(criteria), scById = byId(scenarios), questions = byId(spec.questions);
   const unresolved = new Set(derived.unresolved);
+
+  // First selection: the changed component that carries the most criteria.
+  function mainNode() {
+    const weight = (n) => (n.change === 'reused' ? -1 : criteria.filter((c) => arr(c.nodes).includes(n.id)).length);
+    return arch.nodes.reduce((best, n) => (best && weight(best) >= weight(n) ? best : n), null)?.id || null;
+  }
 
   const state = {
     module: 'all',
     onlyOpen: false,
-    node: arr(arch.nodes).find((n) => n.change !== 'reused')?.id || arr(arch.nodes)[0]?.id || null,
-    stack: [],
+    node: mainNode(),
+    stack: [], // opened definitions: "s:<symbol>" or "n:<node>"
+    diff: false,
     scenario: scenarios[0]?.id || null,
     alt: {},
     openAc: [],
   };
 
   /* ---------- helpers ---------- */
-  const moduleName = (id) => modules.find((m) => m.id === id)?.name || id;
-  const inModule = (nodeId) => state.module !== 'all' && arr(modules.find((m) => m.id === state.module)?.nodes).includes(nodeId);
+  const focused = () => state.module !== 'all';
+  const names = (ids) => ids.map((id) => modById.get(id)?.name || id).join(', ');
+  const inModule = (nodeId) => focused() && arr(modById.get(state.module)?.nodes).includes(nodeId);
   const questionsFor = (id) => (derived.questionsByTarget[id] || []).map((q) => questions.get(q)).filter(Boolean);
-  const modTags = (ids) => ids.map((id) => `<span class="tag${id === state.module ? ' on' : ''}" title="${esc(moduleName(id))}">${esc(id)}</span>`).join('');
-  const qBlock = (id) =>
-    questionsFor(id)
-      .map((q) => `<p class="qline"><span class="mk mk-open" aria-label="${esc(tr('leg_question'))}">?</span><span><b>${esc(q.id)}</b> ${esc(q.text)}${q.options?.length ? `<br><span class="opts">${esc(tr('options'))}: ${q.options.map(esc).join(' · ')}</span>` : ''}${q.recommendation ? `<br><span class="opts">${esc(tr('recommendation'))}: ${esc(q.recommendation)}</span>` : ''}</span></p>`)
-      .join('');
-  const proposedTag = () => `<span class="tag proposed">${esc(tr('proposed'))}</span>`;
-  const openMark = () => `<span class="mk mk-open" title="${esc(tr('unresolved'))}">?</span>`;
-  const statusTag = (s) => (s === 'proposed' ? proposedTag() : s === 'open' ? openMark() : '');
+  const isOpen = (s) => unresolved.has(s.id);
+  const points = (items) => `<ul class="points">${arr(items).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  const question = (q, withOptions = true) => `<div class="question"><p>? ${esc(q.text)}</p>${withOptions && q.options?.length ? points(q.options) : ''}${q.recommendation ? `<p class="muted">${esc(tr('recommendation'))}: ${esc(q.recommendation)}</p>` : ''}</div>`;
+  const qBlock = (id, withOptions) => questionsFor(id).map((q) => question(q, withOptions)).join('');
+  const flag = (mark, text, cls = '') => `<span class="flag${cls}" title="${esc(text)}"><span aria-hidden="true">${mark}</span><span class="sr">${esc(text)}</span></span>`;
+  const proposedNote = (item) => (item.status === 'proposed' ? `<p class="muted">${esc(tr('proposed_note'))}</p>` : '');
+  const fact = (label, value) => (value ? `<dt>${esc(tr(label))}</dt><dd>${value}</dd>` : '');
+  const linkList = (items) => (items.length ? `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>` : '');
+  const nodeLink = (id) => `<button type="button" class="link" data-goto-node="${esc(id)}">${esc(nodes.get(id).name)}</button>`;
   const flash = (el) => { if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
-  const scrollTo = (el) => el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const scrollTo = (el, block = 'start') => el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block });
 
   /* ---------- fragments (preview, custom visuals) in shadow DOM ---------- */
   function mountFragment(host, file) {
@@ -63,238 +58,275 @@
     root.innerHTML = fragments[file] || '';
     const fn = window.HFA_FRAGMENT_JS[file];
     if (fn) {
-      try { fn(root, host); } catch (e) { root.innerHTML += `<p style="color:#c0261c;font:14px system-ui">${esc(tr('fragment_error', { file }))}: ${esc(e.message)}</p>`; }
+      try { fn(root, host); } catch (e) { root.innerHTML += `<p>${esc(tr('fragment_error', { file }))}: ${esc(e.message)}</p>`; }
     }
   }
 
-  /* ---------- header + preview (independent of context) ---------- */
+  /* ---------- header + preview (independent of the context) ---------- */
   function renderHeader() {
     $('title').textContent = spec.title;
     $('definition').textContent = spec.definition;
-    const openQ = arr(spec.questions).length;
-    const bits = [
-      spec.updated && tr('updated', { date: spec.updated }),
-      modules.length && plural('n_modules', modules.length),
-      criteria.length && plural('n_criteria', criteria.length),
-      openQ && plural('n_questions', openQ),
-    ].filter(Boolean);
-    $('meta').textContent = bits.join(' · ');
-    if (spec.preview) {
-      $('preview').hidden = false;
-      const p = spec.preview;
-      $('preview-note').textContent = p.fidelity === 'approximation' ? (p.basis ? tr('approx_of', { basis: p.basis }) : tr('approx')) : p.basis ? tr('built_on', { basis: p.basis }) : tr('built_on_default');
-      mountFragment($('preview-host'), p.file);
-    }
+    if (!spec.preview) return;
+    $('preview').hidden = false;
+    $('preview-note').hidden = spec.preview.fidelity !== 'approximation';
+    mountFragment($('preview-host'), spec.preview.file);
   }
 
-  /* ---------- context bar ---------- */
+  /* ---------- global context ---------- */
   function renderContext() {
-    const ctx = $('context');
-    const hasSpecSections = nodes.size || criteria.length || scenarios.length;
-    ctx.hidden = !hasSpecSections;
-    const opts = [{ id: 'all', name: tr('entire') }, ...modules];
-    $('module').innerHTML = opts
-      .map((m) => `<button type="button" role="radio" aria-checked="${m.id === state.module}" data-mod="${esc(m.id)}">${m.id === 'all' ? '' : `<span class="mid">${esc(m.id)}</span>`}${esc(m.name)}</button>`)
-      .join('');
+    $('context').hidden = !(nodes.size || criteria.length || scenarios.length);
     $('module').hidden = !modules.length;
-    document.querySelector('.ctx-label').hidden = !modules.length;
+    $('module').innerHTML = [{ id: 'all', name: tr('entire') }, ...modules]
+      .map((m) => `<button type="button" class="choice" aria-pressed="${m.id === state.module}" data-mod="${esc(m.id)}">${esc(m.name)}</button>`)
+      .join('');
     $('only-open').checked = state.onlyOpen;
-    $('open-count').textContent = unresolved.size ? `(${unresolved.size})` : '';
   }
 
-  /* ---------- architecture ---------- */
-  const COL_W = 236, NODE_W = 196, NODE_H = 48, GAP_Y = 14, GAP_X = 90, HEAD = 34, PAD = 12;
+  /* ---------- architecture diagram ---------- */
+  /* The layout depends on the spec only, so positions never move when the
+     context changes. Every edge has its own port on the node and its own
+     vertical track between columns. An edge that skips a column runs below the
+     clusters, never behind other nodes. */
+  const NODE = { min: 60, max: 190, line: 18, padY: 11, gap: 14, left: 32, right: 26 }, CL = { head: 34, pad: 14 }, TRACK = 11;
   let layout = null;
-  function computeLayout() {
-    const pos = new Map();
-    const cols = arr(arch.clusters).map((c, i) => {
-      const members = arr(arch.nodes).filter((n) => n.cluster === c.id);
-      members.forEach((n, j) => pos.set(n.id, { x: PAD + i * (COL_W + GAP_X) + (COL_W - NODE_W) - 12, y: PAD + HEAD + j * (NODE_H + GAP_Y), col: i }));
-      return { c, x: PAD + i * (COL_W + GAP_X), h: HEAD + Math.max(1, members.length) * (NODE_H + GAP_Y) + 4 };
-    });
-    const height = PAD * 2 + Math.max(0, ...cols.map((c) => c.h));
-    const width = PAD * 2 + cols.length * COL_W + Math.max(0, cols.length - 1) * GAP_X;
-    return { pos, cols, width, height };
-  }
-  function edgePath(a, b) {
-    if (a.col === b.col) {
-      // Same cluster: curve on the left side, away from cross-cluster edges.
-      const x = a.x, y1 = a.y + NODE_H / 2, y2 = b.y + NODE_H / 2, bend = 14 + Math.min(10, Math.abs(y2 - y1) / 12);
-      return { d: `M${x} ${y1} C${x - bend} ${y1}, ${x - bend} ${y2}, ${x - 2} ${y2}`, lx: x - bend, ly: (y1 + y2) / 2, side: true };
+  let textContext = null;
+  function measure(text) {
+    if (!textContext) {
+      textContext = document.createElement('canvas').getContext('2d');
+      textContext.font = `13px ${getComputedStyle(document.body).fontFamily}`;
     }
-    const fwd = b.col > a.col;
-    const x1 = fwd ? a.x + NODE_W : a.x, x2 = fwd ? b.x - 2 : b.x + NODE_W + 2;
-    const y1 = a.y + NODE_H / 2, y2 = b.y + NODE_H / 2, mx = (x1 + x2) / 2;
-    return { d: `M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`, lx: mx, ly: (y1 + y2) / 2 - 6 };
+    return textContext.measureText(text).width;
+  }
+  function wrapName(name, max) {
+    if (measure(name) <= max) return [name];
+    const out = [''];
+    for (const part of name.split(/(?<=[\s/._:-])|(?<=[\p{Ll}\d])(?=\p{Lu})/u)) {
+      if (out[out.length - 1] && measure((out[out.length - 1] + part).trimEnd()) > max) out.push(part);
+      else out[out.length - 1] += part;
+    }
+    return out.map((s) => s.trim());
+  }
+  function computeLayout() {
+    const cols = arch.clusters.map((c) => ({ c, members: arch.nodes.filter((n) => n.cluster === c.id) })).filter((c) => c.members.length);
+    const pos = new Map();
+    cols.forEach((col, i) => {
+      const longestWord = Math.max(...col.members.flatMap((n) => wrapName(n.name, 1).map(measure)));
+      const inner = Math.max(longestWord + 4, Math.min(NODE.max, Math.max(NODE.min, ...col.members.map((n) => measure(n.name) + 4))), measure(col.c.name) - NODE.left - NODE.right);
+      const w = Math.ceil(inner + NODE.left + NODE.right);
+      col.nw = w;
+      let y = CL.head;
+      for (const n of col.members) {
+        const text = wrapName(n.name, inner);
+        const h = text.length * NODE.line + 2 * NODE.padY;
+        pos.set(n.id, { col: i, y, w, h, text });
+        y += h + NODE.gap;
+      }
+      col.h = y - NODE.gap + CL.pad;
+    });
+    const clustersH = Math.max(...cols.map((c) => c.h));
+
+    const edges = arch.edges.filter((e) => e.from !== e.to).map((e) => {
+      const a = pos.get(e.from), b = pos.get(e.to);
+      const kind = a.col === b.col ? 'same' : Math.abs(a.col - b.col) === 1 ? 'next' : 'skip';
+      const right = b.col > a.col;
+      return { e, a, b, kind, right, sides: kind === 'same' ? ['L', 'L'] : right ? ['R', 'L'] : ['L', 'R'] };
+    });
+    // Ports: spread the ends along the node side, ordered by the other end.
+    // Inside a cluster a longer edge uses an outer track, so its port is the
+    // one farther from the target.
+    const portOrder = (kind, n, other) => (kind === 'skip' ? 1e6 : kind === 'next' ? other.y + other.h / 2 : other.y > n.y ? 1e5 - other.y : -1e5 + n.y - other.y);
+    const ports = new Map();
+    for (const x of edges) {
+      for (const [n, other, s, key] of [[x.a, x.b, x.sides[0], 'ya'], [x.b, x.a, x.sides[1], 'yb']]) {
+        if (!ports.has(n)) ports.set(n, { L: [], R: [] });
+        ports.get(n)[s].push({ x, key, order: portOrder(x.kind, n, other) });
+      }
+    }
+    for (const [n, s] of ports) {
+      for (const ends of [s.L, s.R]) ends.sort((p, q) => p.order - q.order).forEach((p, i) => { p.x[p.key] = n.y + (n.h * (i + 1)) / (ends.length + 1); });
+    }
+    // Tracks: gaps between the columns, and a rail inside each cluster.
+    const gaps = cols.map(() => []), rails = cols.map(() => []);
+    const skips = edges.filter((x) => x.kind === 'skip');
+    skips.forEach((x, i) => { x.lane = clustersH + 16 + i * TRACK; });
+    for (const x of edges) {
+      if (x.kind === 'same') rails[x.a.col].push({ x, key: 'ta', from: x.ya, to: x.yb });
+      else if (x.kind === 'next') gaps[Math.min(x.a.col, x.b.col)].push({ x, key: 'ta', from: x.right ? x.ya : x.yb, to: x.right ? x.yb : x.ya });
+      else {
+        gaps[x.right ? x.a.col : x.a.col - 1].push({ x, key: 'ta', from: x.right ? x.ya : x.lane, to: x.right ? x.lane : x.ya });
+        gaps[x.right ? x.b.col - 1 : x.b.col].push({ x, key: 'tb', from: x.right ? x.lane : x.yb, to: x.right ? x.yb : x.lane });
+      }
+    }
+    // Track order inside a gap that avoids needless crossings.
+    const down = (t) => t.to >= t.from;
+    for (const g of gaps) g.sort((p, q) => (down(p) !== down(q) ? (down(p) ? -1 : 1) : down(p) ? q.from - p.from : p.from - q.from));
+    for (const r of rails) r.sort((p, q) => Math.abs(q.to - q.from) - Math.abs(p.to - p.from));
+    let left = 0;
+    cols.forEach((col, i) => {
+      const rail = rails[i].length ? 12 + rails[i].length * TRACK : CL.pad;
+      col.x = left;
+      col.nx = left + rail;
+      rails[i].forEach((r, k) => { r.x[r.key] = left + 8 + k * TRACK; });
+      col.w = rail + col.nw + CL.pad;
+      left += col.w;
+      if (i === cols.length - 1) return;
+      const gap = Math.max(44, 26 + gaps[i].length * TRACK);
+      const first = left + (gap - (gaps[i].length - 1) * TRACK) / 2;
+      gaps[i].forEach((g, k) => { g.x[g.key] = first + k * TRACK; });
+      left += gap;
+    });
+    for (const p of pos.values()) p.x = cols[p.col].nx;
+    for (const x of edges) {
+      const xa = x.sides[0] === 'R' ? x.a.x + x.a.w : x.a.x, xb = x.sides[1] === 'R' ? x.b.x + x.b.w + 1 : x.b.x - 1;
+      x.d = roundPath(x.kind === 'skip'
+        ? [[xa, x.ya], [x.ta, x.ya], [x.ta, x.lane], [x.tb, x.lane], [x.tb, x.yb], [xb, x.yb]]
+        : [[xa, x.ya], [x.ta, x.ya], [x.ta, x.yb], [xb, x.yb]]);
+    }
+    return { pos, cols, edges, width: left, height: clustersH + (skips.length ? 20 + (skips.length - 1) * TRACK : 0) };
+  }
+  function roundPath(p) {
+    let d = `M${p[0].join(' ')}`;
+    for (let i = 1; i < p.length - 1; i++) {
+      const [x, y] = p[i];
+      const len = (q) => Math.hypot(q[0] - x, q[1] - y);
+      const r = Math.min(6, len(p[i - 1]) / 2, len(p[i + 1]) / 2);
+      const cut = (q) => { const l = len(q) || 1; return `${x + ((q[0] - x) / l) * r} ${y + ((q[1] - y) / l) * r}`; };
+      d += ` L${cut(p[i - 1])} Q${x} ${y} ${cut(p[i + 1])}`;
+    }
+    return `${d} L${p[p.length - 1].join(' ')}`;
   }
   function renderArchitecture() {
-    const sec = $('architecture');
-    if (!nodes.size) { sec.hidden = true; return; }
-    sec.hidden = false;
+    $('architecture').hidden = !nodes.size;
+    if (!nodes.size) return;
     layout ??= computeLayout();
-    const { pos, cols, width, height } = layout;
+    const { pos, cols, edges, width, height } = layout;
     const svg = $('arch');
-    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    svg.setAttribute('width', width);
-    svg.setAttribute('height', height);
-    const nodeHl = (n) => (state.module === 'all' ? n.change !== 'reused' : inModule(n.id));
-    const modEdges = new Set(state.module === 'all' ? [] : derived.moduleEdges[state.module] || []);
-    const edgeHl = (e) => (state.module === 'all' ? (e.change ? e.change !== 'reused' : nodeHl(nodes.get(e.from)) && nodeHl(nodes.get(e.to))) : modEdges.has(e.id));
-    const nodeDim = (n) => n.id !== state.node && ((state.module !== 'all' && !inModule(n.id)) || (state.onlyOpen && !unresolved.has(n.id)));
-    let out = `<defs>
-      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker>
-      <marker id="ahl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>`;
-    for (const col of cols) {
-      out += `<g><rect class="cl-bg" x="${col.x}" y="${PAD}" width="${COL_W}" height="${col.h}" rx="10"/><text class="cl-name" x="${col.x + 12}" y="${PAD + 21}">${esc(col.c.name)}${col.c.kind ? ` · ${esc(word('cluster_kind', col.c.kind))}` : ''}</text></g>`;
-    }
-    for (const e of arr(arch.edges)) {
-      const a = pos.get(e.from), b = pos.get(e.to);
-      if (!a || !b) continue;
-      const hl = edgeHl(e);
-      const touchesSel = e.from === state.node || e.to === state.node;
-      const dim = (state.module !== 'all' && !hl) || (state.onlyOpen && !unresolved.has(e.from) && !unresolved.has(e.to));
-      const p = edgePath(a, b);
-      const showLabel = e.label && !p.side && (hl || touchesSel);
-      out += `<g class="edge${hl ? ' hl' : ''}${dim ? ' dim' : ''} ${esc(e.change || '')}"><path d="${p.d}" marker-end="url(#${hl ? 'ahl' : 'ah'})"/>${showLabel ? `<text x="${p.lx}" y="${p.ly}" text-anchor="middle">${esc(e.label)}</text>` : ''}<title>${esc(nodes.get(e.from).name)} → ${esc(nodes.get(e.to).name)}${e.label ? `: ${esc(e.label)}` : ''}</title></g>`;
-    }
-    for (const n of arr(arch.nodes)) {
-      const p = pos.get(n.id);
-      if (!p) continue;
-      const cls = ['node', n.change, nodeHl(n) ? 'hl' : '', n.id === state.node ? 'sel' : '', nodeDim(n) ? 'dim' : ''].join(' ');
-      const name = n.name.length > 22 ? n.name.slice(0, 21) + '…' : n.name;
-      const mods = state.module === 'all' ? (derived.modulesByNode[n.id] || []).join(' ') : '';
-      const hasQ = questionsFor(n.id).length > 0;
-      out += `<g class="${cls}" data-node="${esc(n.id)}" tabindex="0" role="button" aria-pressed="${n.id === state.node}" aria-label="${esc(tr('component_aria', { change: word('change', n.change), name: n.name }))}">
-        <rect x="${p.x}" y="${p.y}" width="${NODE_W}" height="${NODE_H}" rx="8"/>
-        <text class="sym ${n.change}" x="${p.x + 12}" y="${p.y + 21}">${CHANGE[n.change]}</text>
-        <text x="${p.x + 28}" y="${p.y + 21}">${esc(name)}</text>
-        ${mods ? `<text class="mods" x="${p.x + NODE_W - 10}" y="${p.y + 39}" text-anchor="end">${esc(mods)}</text>` : ''}
-        ${hasQ ? `<text class="q" x="${p.x + NODE_W - 12}" y="${p.y + 21}" text-anchor="end">?</text>` : ''}
-        <title>${esc(n.name)}${n.path ? `\n${esc(n.path)}` : ''}</title></g>`;
-    }
-    svg.innerHTML = out;
+    svg.setAttribute('viewBox', `-1 -1 ${width + 2} ${height + 2}`);
+    svg.style.cssText = `width:100%;max-width:${width + 2}px;min-width:${Math.round(width * 0.8)}px`;
+    const own = new Set(focused() ? derived.moduleEdges[state.module] : []);
+    const marker = (id) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z"/></marker>`;
+    const edgeSvg = edges.map(({ e, d }) => {
+      const touches = e.from === state.node || e.to === state.node;
+      const dim = focused() ? !own.has(e.id) : state.onlyOpen && !touches;
+      const on = touches && !dim;
+      return { on, svg: `<path class="edge${on ? ' on' : ''}${dim ? ' dim' : ''}" d="${d}" marker-end="url(#${on ? 'ah-on' : 'ah'})"><title>${esc(nodes.get(e.from).name)} → ${esc(nodes.get(e.to).name)}${e.label ? `: ${esc(e.label)}` : ''}</title></path>` };
+    }).sort((a, b) => a.on - b.on).map((x) => x.svg).join('');
+    const nodeSvg = arch.nodes.map((n) => {
+      const p = pos.get(n.id), q = questionsFor(n.id).length > 0, sel = n.id === state.node, mid = p.y + p.h / 2 + 4.5;
+      const dim = !sel && ((focused() && !inModule(n.id)) || (state.onlyOpen && !q));
+      const label = `${n.name}, ${T.change[n.change]}${q ? `, ${tr('unresolved')}` : ''}`;
+      return `<g class="node${inModule(n.id) ? ' in' : ''}${sel ? ' sel' : ''}${dim ? ' dim' : ''}" data-node="${esc(n.id)}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${esc(label)}">
+        <title>${esc(label)}</title>
+        <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="5"/>
+        <text class="op" x="${p.x + 12}" y="${mid}">${OP[n.change]}</text>
+        ${p.text.map((line, i) => `<text class="nm" x="${p.x + NODE.left}" y="${p.y + NODE.padY + 13.5 + i * NODE.line}">${esc(line)}</text>`).join('')}
+        ${q ? `<text class="q" x="${p.x + p.w - 12}" y="${mid}" text-anchor="end">?</text>` : ''}</g>`;
+    }).join('');
+    svg.innerHTML = `<defs>${marker('ah')}${marker('ah-on')}</defs>${cols.map((c) => `<rect class="cluster" x="${c.x}" y="0" width="${c.w}" height="${c.h}" rx="8"/><text class="cluster-name" x="${c.nx}" y="22">${esc(c.c.name)}</text>`).join('')}${edgeSvg}${nodeSvg}`;
   }
 
-  /* ---------- implementation explorer ---------- */
-  const COMMENT = /^(py|python|sh|bash|yaml|yml|rb|ruby|toml|hcl|tf)$/i;
-  function highlight(code, lang, selfName) {
-    const hash = COMMENT.test(lang || '');
-    const names = new Set(symbols.map((s) => s.name).filter((n) => n !== selfName));
-    const tok = new RegExp(`(${hash ? '#.*$' : '//.*$|--\\s.*$'})|("(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\`[^\`]*\`)|([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)`, 'g');
-    const linkIdent = (id) => {
-      if (names.has(id)) return `<button type="button" class="sym" data-sym="${esc(symByName.get(id).id)}">${esc(id)}</button>`;
-      if (id.includes('.')) return id.split('.').map((part) => (names.has(part) ? linkIdent(part) : esc(part))).join('.');
-      return esc(id);
-    };
-    return code.split('\n').map((raw) => {
-      let cls = '', g = '';
-      let line = raw;
-      if (/^\+( |$)/.test(raw)) { cls = 'add'; g = '+'; line = raw.slice(2); }
-      else if (/^~( |$)/.test(raw)) { cls = 'mod'; g = '~'; line = raw.slice(2); }
-      let html = '', last = 0;
-      line.replace(tok, (m, com, str, id, at) => {
-        html += esc(line.slice(last, at));
-        html += com ? `<span class="c">${esc(com)}</span>` : str ? `<span class="s">${esc(str)}</span>` : linkIdent(id);
-        last = at + m.length;
-        return m;
-      });
-      html += esc(line.slice(last));
-      return `<span class="ln ${cls}"><span class="g" aria-hidden="true">${g}</span>${html || ' '}</span>`;
+  /* ---------- detail of the selected node: its implementation ---------- */
+  /* Rows are prepared by scripts/lib/code.mjs: s = segments, k = add | del. */
+  function codeBlock(rows, level) {
+    let no = 0;
+    const body = rows.map((r) => {
+      const text = r.s.map((s) => {
+        const inner = s.m ? `<span class="m">${esc(s.t)}</span>` : esc(s.t);
+        if (s.l) return `<button type="button" class="link" data-def="${esc(s.l)}" data-level="${level}" aria-expanded="${state.stack[level] === s.l}">${inner}</button>`;
+        return s.c ? `<span class="c">${inner}</span>` : inner;
+      }).join('');
+      if (r.k !== 'del') no++;
+      const mark = r.k === 'add' ? '+' : r.k === 'del' ? '−' : no;
+      return `<div class="ln ${r.k || ''}"><span class="g" aria-hidden="true">${mark}</span>${r.k ? `<span class="sr">${esc(tr(r.k === 'add' ? 'added' : 'removed'))}: </span>` : ''}<span class="x">${text}</span></div>`;
     }).join('');
+    return `<div class="code" tabindex="0"><div>${body}</div></div>`;
   }
-  const CODE_KEY = `<p class="code-key">${tr('code_key')}</p>`;
-  function renderExplorer() {
-    const sec = $('explorer');
-    if (!nodes.size) { sec.hidden = true; return; }
-    sec.hidden = false;
-    const n = nodes.get(state.node);
-    const body = $('explorer-body');
-    if (!n) { body.innerHTML = `<div class="exp exp-empty">${esc(tr('select_component'))}</div>`; return; }
-    const crumbs = [`${state.stack.length ? `<button type="button" data-crumb="-1">${esc(n.name)}</button>` : `<span class="here">${esc(n.name)}</span>`}`];
-    state.stack.forEach((sid, i) => {
-      const s = symById.get(sid);
-      crumbs.push('<span class="sep">›</span>');
-      crumbs.push(i === state.stack.length - 1 ? `<span class="here">${esc(s.name)}</span>` : `<button type="button" data-crumb="${i}">${esc(s.name)}</button>`);
-    });
-    let inner = `<div class="crumbs" aria-label="${esc(tr('crumbs_aria'))}">${crumbs.join('')}</div>`;
-    const top = state.stack.length ? symById.get(state.stack[state.stack.length - 1]) : null;
-    if (top) {
-      inner += `<div class="exp-head"><span class="mk mk-${SYM_CLASS[top.status]}" title="${esc(word('symbol_status', top.status))}">${SYM_STATUS[top.status]}</span><h3>${esc(top.name)}</h3><span class="tag">${esc(word('symbol_kind', top.kind))}</span><span class="tag${top.status === 'proposed' ? ' proposed' : ''}">${esc(word('symbol_status', top.status))}</span>${top.path ? `<span class="path">${esc(top.path)}</span>` : ''}</div>`;
-      if (top.summary) inner += `<p class="exp-sum">${esc(top.summary)}</p>`;
-      if (top.signature) inner += `<ul class="contracts"><li>${esc(top.signature)}</li></ul>`;
-      if (top.code) inner += CODE_KEY + `<pre class="code"><code>${highlight(top.code, top.lang, top.name)}</code></pre>`;
-      inner += `<div class="exp-qs">${qBlock(top.id)}</div>`;
-    } else {
-      const mods = derived.modulesByNode[n.id] || [];
-      inner += `<div class="exp-head"><span class="mk mk-${n.change}" title="${esc(word('change', n.change))}">${CHANGE[n.change]}</span><h3>${esc(n.name)}</h3>${n.path ? `<span class="path">${esc(n.path)}</span>` : ''}</div>`;
-      if (mods.length) inner += `<div class="exp-mods">${modTags(mods)}</div>`;
-      if (n.summary) inner += `<p class="exp-sum">${esc(n.summary)}</p>`;
-      if (arr(n.contracts).length) inner += `<ul class="contracts">${n.contracts.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>`;
-      if (n.impl) inner += CODE_KEY + `<pre class="code"><code>${highlight(n.impl.code, n.impl.lang)}</code></pre>`;
-      else if (n.change === 'reused') inner += `<p class="exp-sum" style="color:var(--ink-2)">${esc(tr('reused_note'))}</p>`;
-      inner += `<div class="exp-qs">${qBlock(n.id)}</div>`;
-    }
-    body.innerHTML = `<div class="exp">${inner}</div>`;
+  const item = (key) => (key.startsWith('s:') ? symById : nodes).get(key.slice(2));
+  const viewOf = (key) => derived.views[key]?.[state.module] || derived.views[key]?.all;
+  // A node of another module: this module changes nothing there, so there is
+  // a result to read but no diff.
+  const foreign = (key) => focused() && key.startsWith('n:') && !inModule(key.slice(2));
+  const hasDiff = (key) => !!viewOf(key)?.diff && !foreign(key);
+  function implementation(key, level) {
+    const contracts = derived.views[key]?.contracts, view = viewOf(key), diff = state.diff && hasDiff(key);
+    return (contracts ? codeBlock(contracts, level) : '')
+      + (view ? codeBlock(diff ? view.diff : view.code, level) : '')
+      + (diff && !view.verified ? `<p class="muted">${esc(tr('illustrative'))}</p>` : '');
+  }
+  function sourceFacts(path, more = '') {
+    const body = fact('path', path && `<span class="mono">${esc(path)}</span>`) + more;
+    return body && `<details><summary>${esc(tr('source_context'))}</summary><dl class="facts">${body}</dl></details>`;
+  }
+  function renderDetail() {
+    const n = nodes.get(state.node), el = $('detail');
+    if (!n) { el.innerHTML = `<p class="muted">${esc(tr('select_component'))}</p>`; return; }
+    const key = `n:${n.id}`, path = [key, ...state.stack], top = state.stack[state.stack.length - 1];
+    const planned = derived.modulesByNode[n.id];
+    const toggle = path.some(hasDiff) ? `<div class="choices" role="group" aria-label="${esc(tr('mode_aria'))}">${[['mode_code', false], ['mode_diff', true]].map(([label, v]) => `<button type="button" class="choice" data-diff="${v}" aria-pressed="${state.diff === v}">${esc(tr(label))}</button>`).join('')}</div>` : '';
+    const code = implementation(key, 0);
+    const status = n.change === 'reused' ? tr('reused_note') : foreign(key) && planned.length ? tr('other_module', { modules: names(planned) }) : code ? '' : tr('no_code');
+    const related = arch.edges.filter((e) => (e.from === n.id) !== (e.to === n.id))
+      .map((e) => `${e.from === n.id ? '→' : '←'} ${nodeLink(e.from === n.id ? e.to : e.from)}${e.label ? ` <span class="muted">${esc(e.label)}</span>` : ''}`);
+    const trail = path.map((k, i) => (i === path.length - 1 ? `<span aria-current="true">${esc(item(k).name)}</span>` : `<button type="button" class="link" data-back="${i}">${esc(item(k).name)}</button><span class="muted" aria-hidden="true">/</span>`)).join('');
+    const nested = top ? `<div class="nested" id="nested">
+        <nav class="trail" aria-label="${esc(tr('trail_aria'))}"><button type="button" class="link" data-back="${state.stack.length - 1}">${esc(tr('back'))}</button>${trail}</nav>
+        ${implementation(top, state.stack.length)}${qBlock(top.slice(2))}${sourceFacts(item(top).path)}</div>` : '';
+    el.innerHTML = `<div class="detail-head"><h3>${esc(n.name)}</h3>${toggle}</div>
+      ${n.summary ? `<p class="muted">${esc(n.summary)}</p>` : ''}${status ? `<p class="muted">${esc(status)}</p>` : ''}
+      ${code}${qBlock(n.id)}
+      ${sourceFacts(n.path, fact('modules', esc(names(planned))) + fact('related', linkList(related)))}${nested}`;
+  }
+  // Keep the opened source context and the scroll position of the code.
+  function updateDetail() {
+    const el = $('detail');
+    const open = el.querySelector(':scope > details')?.open, left = el.querySelector(':scope > .code')?.scrollLeft;
+    renderDetail();
+    if (open && el.querySelector(':scope > details')) el.querySelector(':scope > details').open = true;
+    if (left && el.querySelector(':scope > .code')) el.querySelector(':scope > .code').scrollLeft = left;
   }
 
   /* ---------- acceptance criteria ---------- */
   function renderCriteria() {
-    const sec = $('criteria');
-    if (!criteria.length) { sec.hidden = true; return; }
-    sec.hidden = false;
-    const covers = (c) => state.module !== 'all' && derived.coverage[c.id].includes(state.module);
-    $('ac-list').innerHTML = criteria
-      .filter((c) => !state.onlyOpen || unresolved.has(c.id))
-      .map((c) => {
-        const mk = derived.marker[c.id];
-        const open = state.openAc.includes(c.id);
-        const cls = ['ac', covers(c) ? 'cov' : '', state.module !== 'all' && !covers(c) ? 'out' : ''].join(' ');
-        const marker = mk === '?' ? openMark() : mk === '!' ? `<span class="mk mk-gap" title="${esc(tr('gap_title'))}">!</span>` : '<span></span>';
-        let more = '';
-        if (open) {
-          const scs = derived.scenariosByCriterion[c.id] || [];
-          const nodesOf = arr(c.nodes).map((id) => nodes.get(id)).filter(Boolean);
-          more = `<div class="ac-more">
-            ${c.status === 'proposed' ? `<p>${proposedTag()} ${esc(tr('not_confirmed'))}</p>` : ''}
-            ${c.source ? `<p><b>${esc(tr('source'))}</b> ${esc(c.source)}</p>` : ''}
-            <p class="links"><b>${esc(tr('scenarios'))}</b> ${scs.length ? scs.map((s) => `<button type="button" class="linkbtn" data-goto-sc="${esc(s)}">${esc(s)} ${esc(scById.get(s).title)}</button>`).join('') : `<span>${esc(tr('none_yet'))}</span>`}</p>
-            ${nodesOf.length ? `<p class="links"><b>${esc(tr('lives_in'))}</b> ${nodesOf.map((n) => `<button type="button" class="linkbtn" data-goto-node="${esc(n.id)}">${CHANGE[n.change]} ${esc(n.name)}</button>`).join('')}</p>` : ''}
-            ${derived.claimed[c.id].length !== derived.coverage[c.id].length ? `<p><span class="mk mk-gap">!</span> ${esc(tr('claimed_gap', { modules: derived.claimed[c.id].filter((m) => !derived.coverage[c.id].includes(m)).join(', ') }))}</p>` : ''}
-            ${qBlock(c.id)}
-          </div>`;
-        }
-        return `<li class="${cls}" id="${esc(c.id.toLowerCase())}"><button type="button" aria-expanded="${open}" data-ac="${esc(c.id)}">${marker}<span class="id">${esc(c.id)}</span><span class="txt">${esc(c.text)} ${c.status === 'proposed' ? proposedTag() : ''}</span><span class="mods">${modTags(derived.coverage[c.id])}</span></button>${more}</li>`;
-      })
-      .join('') || `<li class="ac"><p style="padding:12px 4px;color:var(--ink-2)">${esc(tr('no_open_criteria'))}</p></li>`;
+    $('criteria').hidden = !criteria.length;
+    $('ac-list').innerHTML = criteria.filter((c) => !state.onlyOpen || derived.marker[c.id] === '?').map((c) => {
+      const mk = derived.marker[c.id], open = state.openAc.includes(c.id), covered = derived.coverage[c.id];
+      const cls = !focused() ? '' : covered.includes(state.module) ? ' in' : mk ? '' : ' dim';
+      const mark = mk === '?' ? flag('?', tr('unresolved')) : mk === '!' ? flag('!', tr('gap'), ' bad') : '<span></span>';
+      const body = open ? `<div class="ac-body">
+          ${points(c.definition)}${proposedNote(c)}${mk === '!' ? `<p class="bad">${esc(tr('gap'))}</p>` : ''}${qBlock(c.id)}
+          <dl class="facts">
+            ${modules.length ? fact('modules', esc(covered.length ? names(covered) : tr('no_module'))) : ''}
+            ${fact('sc_h', linkList(derived.scenariosByCriterion[c.id].map((s) => `<button type="button" class="link" data-goto-sc="${esc(s)}">${esc(scById.get(s).title)}</button>`)))}
+            ${fact('components', linkList(arr(c.nodes).map(nodeLink)))}
+            ${fact('origin', esc(c.source))}
+          </dl></div>` : '';
+      return `<div class="ac${cls}" id="${esc(c.id.toLowerCase())}"><button type="button" aria-expanded="${open}" data-ac="${esc(c.id)}">${mark}<span>${esc(c.name)}${c.value ? ` <span class="val">${esc(c.value)}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></button>${body}</div>`;
+    }).join('') || `<p class="muted">${esc(tr('no_open_criteria'))}</p>`;
   }
 
   /* ---------- scenarios ---------- */
-  function scenarioInModule(s) {
-    if (state.module === 'all') return true;
-    return arr(s.criteria).some((c) => derived.coverage[c]?.includes(state.module));
-  }
+  const scenarioInModule = (s) => !focused() || arr(s.criteria).some((c) => derived.coverage[c]?.includes(state.module));
   function renderScenarios() {
-    const sec = $('scenarios');
-    if (!scenarios.length) { sec.hidden = true; return; }
-    sec.hidden = false;
-    const visible = scenarios.filter((s) => !state.onlyOpen || unresolved.has(s.id));
+    $('scenarios').hidden = !scenarios.length;
+    const visible = scenarios.filter((s) => !state.onlyOpen || isOpen(s));
     const current = visible.find((s) => s.id === state.scenario) || visible[0];
-    $('sc-tabs').innerHTML = visible
-      .map((s) => `<button type="button" role="tab" aria-selected="${s.id === current?.id}" class="${scenarioInModule(s) ? '' : 'dim'}" data-sc="${esc(s.id)}"><span class="sid">${esc(s.id)} · ${esc(word('scenario_kind', s.kind))}${unresolved.has(s.id) ? ' · ?' : ''}</span><span class="stitle">${esc(s.title)}</span></button>`)
+    $('sc-list').innerHTML = visible
+      .map((s) => `<button type="button" data-sc="${esc(s.id)}" aria-current="${s === current}"${scenarioInModule(s) || isOpen(s) ? '' : ' class="dim"'}><span>${esc(s.title)}</span>${isOpen(s) ? flag('?', tr('unresolved')) : ''}</button>`)
       .join('');
-    const card = $('sc-card');
-    if (!current) { card.innerHTML = `<p style="color:var(--ink-2)">${esc(tr('no_open_scenarios'))}</p>`; return; }
-    const altId = state.alt[current.id];
-    const alt = arr(current.alternatives).find((a) => a.id === altId);
-    const then = alt ? alt.then : current.then;
-    const visual = alt ? alt.visual || current.visual : current.visual;
-    card.innerHTML = `
-      <div class="sc-top"><span class="tag">${esc(current.id)}</span><span class="tag">${esc(word('scenario_kind', current.kind))}</span>${statusTag(current.status)}<h3>${esc(current.title)}</h3></div>
-      <dl class="gwt"><dt>${esc(tr('given'))}</dt><dd>${esc(current.given)}</dd><dt>${esc(tr('when'))}</dt><dd>${esc(current.when)}</dd><dt>${esc(tr('then'))}</dt>${then == null ? `<dd class="unres">${esc(tr('not_decided'))}</dd>` : `<dd>${esc(then)}</dd>`}</dl>
-      ${arr(current.alternatives).length ? `<div class="alts"><span>${esc(tr('explore'))}</span><button type="button" aria-pressed="${!alt}" data-alt="">${esc(tr(current.then == null ? 'undecided' : 'as_specified'))}</button>${current.alternatives.map((a) => `<button type="button" aria-pressed="${a.id === altId}" data-alt="${esc(a.id)}">${esc(a.label)}</button>`).join('')}${alt ? `<p class="alt-note">${esc(tr('alt_note'))}</p>` : ''}</div>` : ''}
-      <div class="vis" id="sc-vis"></div>
-      <div class="sc-links"><span>${esc(tr('criteria'))}</span>${arr(current.criteria).map((c) => `<button type="button" class="linkbtn" data-goto-ac="${esc(c)}">${derived.marker[c] ? esc(derived.marker[c]) + ' ' : ''}${esc(c)}</button>`).join('') || `<span>${esc(tr('none'))}</span>`}</div>
-      ${qBlock(current.id)}`;
+    const el = $('sc-detail');
+    if (!current) { el.innerHTML = `<p class="muted">${esc(tr('no_open_scenarios'))}</p>`; return; }
+    state.scenario = current.id;
+    const alts = arr(current.alternatives), alt = alts.find((a) => a.id === state.alt[current.id]);
+    const expected = alt ? alt.expected : current.expected;
+    const visual = alt?.visual || current.visual;
+    const part = (label, content) => (content ? `<section class="part"><h4>${esc(tr(label))}</h4>${content}</section>` : '');
+    const choices = alts.length ? `<div class="choices">${[{ id: '', label: tr(current.expected === null ? 'undecided' : 'as_specified') }, ...alts].map((a) => `<button type="button" class="choice" data-alt="${esc(a.id)}" aria-pressed="${a.id === (alt?.id || '')}">${esc(a.label)}</button>`).join('')}</div>` : '';
+    el.innerHTML = `<h3>${esc(current.title)}</h3>${proposedNote(current)}
+      ${part('preconditions', points(current.preconditions))}
+      ${part('steps', points(current.steps))}
+      ${part('actual', current.actual && points(current.actual))}
+      ${part('expected', `${choices}${expected ? points(expected) : `<p class="warn">? ${esc(tr('not_decided'))}</p>`}<div class="vis" id="sc-vis"></div>${qBlock(current.id, !alts.length)}`)}
+      ${arr(current.criteria).length ? `<details><summary>${esc(tr('related_criteria'))}</summary><div class="links">${current.criteria.map((c) => `<button type="button" class="link" data-goto-ac="${esc(c)}">${esc(critById.get(c).name)}</button>`).join('')}</div></details>` : ''}`;
     if (visual) renderVisual(visual, $('sc-vis'));
   }
 
@@ -307,6 +339,12 @@
       case 'text':
         host.innerHTML = `<p class="vtext">${esc(v.text)}</p>${cap}`;
         break;
+      case 'change': {
+        // With "max" the amounts are also drawn, so the change is visible at a glance.
+        const amount = (x, n) => (x.max ? `<span class="pips" aria-hidden="true">${Array.from({ length: x.max }, (_, i) => `<i${i < n ? '' : ' class="off"'}></i>`).join('')}</span>` : '') + `<b>${esc(n)}</b>`;
+        host.innerHTML = `<div class="change">${v.items.map((x) => `<span class="muted">${esc(x.label)}</span><span>${amount(x, x.from)}</span><span class="muted" aria-hidden="true">→</span><span class="to c-${esc(x.tone || 'base')}">${amount(x, x.to)}</span>`).join('')}</div>${cap}`;
+        break;
+      }
       case 'timeline': {
         const all = v.lanes.flatMap((l) => l.items.flatMap((i) => [i.from, i.to]));
         const isClock = all.some((x) => typeof x === 'string');
@@ -323,13 +361,13 @@
         break;
       }
       case 'compare': {
-        const table = (t, other) => `<div><h4>${esc(t.label || '')}</h4><div class="tbl-wrap"><table class="tbl"><thead><tr>${t.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r, i) => `<tr>${r.map((cell, j) => `<td class="${other && other.rows[i] && other.rows[i][j] !== cell ? 'diff' : ''}">${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+        const table = (t, other) => `<div><p class="cap">${esc(t.label || '')}</p><div class="tbl-wrap"><table class="tbl"><thead><tr>${t.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r, i) => `<tr>${r.map((cell, j) => `<td class="${other && other.rows[i] && other.rows[i][j] !== cell ? 'diff' : ''}">${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
         host.innerHTML = `<div class="cmp">${table({ label: tr('before'), ...v.before })}${table({ label: tr('after'), ...v.after }, v.before)}</div>${cap}`;
         break;
       }
       case 'matrix': {
         const cls = (c) => (c === '✓' || c === 'yes' ? 'yes' : c === '—' || c === '-' || c === 'no' ? 'no' : c === '?' ? 'q' : '');
-        host.innerHTML = `${v.title ? `<p class="mx-cap">${esc(v.title)}</p>` : ''}<div class="tbl-wrap"><table class="tbl"><thead><tr><th></th>${v.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${v.rows.map((r, i) => `<tr><th>${esc(r)}</th>${v.cells[i].map((c) => `<td class="${cls(c)}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${cap}`;
+        host.innerHTML = `${v.title ? `<p class="cap">${esc(v.title)}</p>` : ''}<div class="tbl-wrap"><table class="tbl"><thead><tr><th></th>${v.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${v.rows.map((r, i) => `<tr><th>${esc(r)}</th>${v.cells[i].map((c) => `<td class="${cls(c)}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${cap}`;
         break;
       }
       case 'tree': {
@@ -338,7 +376,10 @@
         break;
       }
       case 'states': {
-        const W = 150, H = 44, GX = 60, perRow = Math.min(5, v.states.length), GY = 90;
+        const label = (st) => (st.tone === 'open' ? '? ' : '') + st.label;
+        const inner = Math.max(118, ...v.states.flatMap((st) => wrapName(label(st), 1).map(measure)));
+        const texts = new Map(v.states.map((st) => [st.id, wrapName(label(st), inner)]));
+        const W = Math.ceil(inner) + 32, H = 26 + 18 * Math.max(...[...texts.values()].map((x) => x.length)), GX = 60, perRow = Math.min(5, v.states.length), GY = 90;
         const rowsN = Math.ceil(v.states.length / perRow), maxSpan = Math.max(1, perRow - 1);
         const top0 = 40 + 26 * (maxSpan - 1);
         const height = top0 + 20 + rowsN * (H + GY) - GY + 40 + 26 * maxSpan;
@@ -361,13 +402,13 @@
         });
         for (const st of v.states) {
           const p = P.get(st.id);
-          s += `<g class="st t-${esc(st.tone || 'base')}${st.id === v.current ? ' cur' : ''}"><rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="22"/><text x="${p.x + W / 2}" y="${p.y + 27}" text-anchor="middle">${st.tone === 'open' ? '? ' : st.tone === 'conflict' ? '! ' : ''}${esc(st.label)}</text></g>`;
+          s += `<g class="st t-${esc(st.tone || 'base')}${st.id === v.current ? ' cur' : ''}"><rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="22"/>${texts.get(st.id).map((line, i, all) => `<text x="${p.x + W / 2}" y="${p.y + H / 2 + 4.5 + (i - (all.length - 1) / 2) * 18}" text-anchor="middle">${esc(line)}</text>`).join('')}</g>`;
         }
         host.innerHTML = `<div class="tbl-wrap"><svg class="vsvg" viewBox="0 0 ${width} ${height}" style="min-width:${Math.min(width, 560)}px;max-width:${width}px">${s}</svg></div>${cap}`;
         break;
       }
       case 'sequence': {
-        const CW = 170, RH = 46, top = 20;
+        const CW = Math.ceil(Math.max(170, ...v.actors.map((a) => measure(a) + 40))), RH = 46, top = 20;
         const X = new Map(v.actors.map((a, i) => [a, 20 + i * CW + CW / 2]));
         const width = 40 + v.actors.length * CW;
         const height = top + 50 + v.messages.length * RH + 20;
@@ -379,7 +420,7 @@
         v.messages.forEach((m, i) => {
           const y = top + 70 + i * RH, x1 = X.get(m.from), x2 = X.get(m.to);
           const cls = `msg t-${esc(m.tone || 'base')}${m.async ? ' async' : ''}`;
-          const lbl = `${m.tone === 'open' ? '? ' : m.tone === 'conflict' ? '! ' : ''}${esc(m.label || '')}`;
+          const lbl = `${m.tone === 'open' ? '? ' : ''}${esc(m.label || '')}`;
           if (x1 === x2) s += `<g class="${cls}"><path class="ln" d="M${x1} ${y} h40 v18 h-38" marker-end="url(#qa)"/><text class="lbl" x="${x1 + 46}" y="${y + 4}">${lbl}</text></g>`;
           else s += `<g class="${cls}"><line class="ln" x1="${x1}" y1="${y}" x2="${x2 + (x2 > x1 ? -3 : 3)}" y2="${y}" marker-end="url(#qa)"/><text class="lbl" x="${(x1 + x2) / 2}" y="${y - 7}" text-anchor="middle">${lbl}</text></g>`;
         });
@@ -387,8 +428,8 @@
         break;
       }
       case 'custom': {
-        host.innerHTML = '<div class="preview-frame"><div></div></div>' + cap;
-        mountFragment(host.querySelector('.preview-frame > div'), v.file);
+        host.innerHTML = '<div class="frame"><div></div></div>' + cap;
+        mountFragment(host.querySelector('.frame > div'), v.file);
         break;
       }
       default:
@@ -399,89 +440,113 @@
   /* ---------- external discovery ---------- */
   function renderDiscovery() {
     const items = arr(spec.discovery);
-    $('discovery').hidden = !items.length;
-    $('dis-list').innerHTML = items
-      .map((d) => {
-        const mods = arr(d.modules);
-        const dim = state.module !== 'all' && mods.length && !mods.includes(state.module);
-        return `<li class="dis${dim ? ' dim' : ''}"><h3>${esc(d.name)}</h3><p>${esc(d.mechanism)}</p><div class="row">${modTags(mods)}<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url.replace(/^https?:\/\//, ''))}</a></div>${d.screenshot && images[d.screenshot] ? `<img src="${images[d.screenshot]}" alt="${esc(`${d.name}: ${d.mechanism}`)}" loading="lazy">` : ''}</li>`;
-      })
-      .join('');
+    $('discovery').hidden = !items.length || state.onlyOpen;
+    $('sources').innerHTML = items.map((d) => {
+      const dim = focused() && arr(d.modules).length && !d.modules.includes(state.module);
+      return `<article class="source${dim ? ' dim' : ''}"><h3>${esc(d.name)}</h3><p>${esc(d.mechanism)}</p>${images[d.screenshot] ? `<img src="${images[d.screenshot]}" alt="${esc(`${d.name}: ${d.mechanism}`)}" loading="lazy">` : ''}<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a></article>`;
+    }).join('');
   }
 
   /* ---------- state + events ---------- */
   function renderAll() {
+    if (state.onlyOpen && !questionsFor(state.node).length) {
+      const open = arch.nodes.find((n) => questionsFor(n.id).length);
+      if (open) { state.node = open.id; state.stack = []; }
+    }
     renderContext();
     renderArchitecture();
-    renderExplorer();
+    updateDetail();
     renderCriteria();
     renderScenarios();
     renderDiscovery();
   }
-  function selectNode(id, scroll) {
-    if (!nodes.has(id)) return;
+  // A module shows its own changes first. The selection moves only when the
+  // current node is not part of the module.
+  function setModule(id) {
+    state.module = id;
+    if (!focused() || inModule(state.node)) return;
+    const own = arch.nodes.filter((n) => inModule(n.id));
+    const next = own.find((n) => n.change !== 'reused') || own[0];
+    if (next) { state.node = next.id; state.stack = []; }
+  }
+  function selectNode(id) {
     state.node = id;
     state.stack = [];
     renderArchitecture();
-    renderExplorer();
-    if (scroll) { scrollTo($('architecture')); flash($('explorer-body').firstElementChild); }
+    renderDetail();
+  }
+  function goNode(id) {
+    if (state.onlyOpen && !questionsFor(id).length) { state.onlyOpen = false; renderAll(); }
+    selectNode(id);
+    scrollTo($('architecture'));
+  }
+  // Open a definition. One that is already in the path closes everything above
+  // it, so the path never loops.
+  function openDefinition(key, level) {
+    const at = state.stack.indexOf(key);
+    if (key === `n:${state.node}`) state.stack = [];
+    else if (at >= 0 && at < level) state.stack = state.stack.slice(0, at + 1);
+    else state.stack = [...state.stack.slice(0, level), key];
+    updateDetail();
+    scrollTo($('nested'), 'nearest');
+    $('nested')?.querySelector('[data-back]').focus({ preventScroll: true });
+  }
+  function goBack(level) {
+    const from = state.stack[level];
+    state.stack = state.stack.slice(0, level);
+    updateDetail();
+    keepFocus(`[data-def="${CSS.escape(from)}"][data-level="${level}"]`);
   }
   function goScenario(id) {
-    if (!scById.has(id)) return;
-    if (state.onlyOpen && !unresolved.has(id)) { state.onlyOpen = false; renderAll(); }
+    if (state.onlyOpen && !isOpen(scById.get(id))) { state.onlyOpen = false; renderAll(); }
     state.scenario = id;
     renderScenarios();
     scrollTo($('scenarios'));
-    flash($('sc-card'));
   }
   function goCriterion(id) {
-    if (!critById.has(id)) return;
-    if (state.onlyOpen && !unresolved.has(id)) state.onlyOpen = false;
+    if (state.onlyOpen && derived.marker[id] !== '?') state.onlyOpen = false;
     if (!state.openAc.includes(id)) state.openAc.push(id);
     renderAll();
     const el = $(id.toLowerCase());
-    scrollTo(el);
+    scrollTo(el, 'center');
     flash(el);
   }
+  // Rendering replaces the clicked button: give the focus back.
+  const keepFocus = (selector) => document.querySelector(selector)?.focus({ preventScroll: true });
 
   document.addEventListener('click', (ev) => {
     const t = ev.target.closest('button,[data-node]');
     if (!t) return;
     const d = t.dataset;
-    if (d.mod !== undefined) { state.module = d.mod; renderAll(); }
-    else if (d.node !== undefined) selectNode(d.node, false);
-    else if (d.sym !== undefined) { state.stack.push(d.sym); renderExplorer(); }
-    else if (d.crumb !== undefined) { state.stack = state.stack.slice(0, Number(d.crumb) + 1); renderExplorer(); }
+    if (d.mod !== undefined) { setModule(d.mod); renderAll(); keepFocus(`[data-mod="${CSS.escape(d.mod)}"]`); }
+    else if (d.node !== undefined) { selectNode(d.node); keepFocus(`[data-node="${CSS.escape(d.node)}"]`); }
+    else if (d.def !== undefined) openDefinition(d.def, Number(d.level));
+    else if (d.back !== undefined) goBack(Number(d.back));
+    else if (d.diff !== undefined) { state.diff = d.diff === 'true'; updateDetail(); keepFocus(`[data-diff="${d.diff}"]`); }
     else if (d.ac !== undefined) {
       state.openAc = state.openAc.includes(d.ac) ? state.openAc.filter((x) => x !== d.ac) : [...state.openAc, d.ac];
       renderCriteria();
-    } else if (d.sc !== undefined) { state.scenario = d.sc; renderScenarios(); }
-    else if (d.alt !== undefined) { state.alt[state.scenario] = d.alt || undefined; renderScenarios(); }
+      keepFocus(`[data-ac="${d.ac}"]`);
+    } else if (d.sc !== undefined) { state.scenario = d.sc; renderScenarios(); keepFocus(`[data-sc="${d.sc}"]`); }
+    else if (d.alt !== undefined) { state.alt[state.scenario] = d.alt; renderScenarios(); keepFocus(`[data-alt="${CSS.escape(d.alt)}"]`); }
     else if (d.gotoSc !== undefined) goScenario(d.gotoSc);
     else if (d.gotoAc !== undefined) goCriterion(d.gotoAc);
-    else if (d.gotoNode !== undefined) selectNode(d.gotoNode, true);
+    else if (d.gotoNode !== undefined) goNode(d.gotoNode);
   });
   $('arch').addEventListener('keydown', (ev) => {
     const g = ev.target.closest('[data-node]');
-    if (g && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); selectNode(g.dataset.node, false); $('arch').querySelector(`[data-node="${CSS.escape(g.dataset.node)}"]`)?.focus(); }
+    if (g && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); selectNode(g.dataset.node); keepFocus(`[data-node="${CSS.escape(g.dataset.node)}"]`); }
   });
   $('only-open').addEventListener('change', (ev) => { state.onlyOpen = ev.target.checked; renderAll(); });
-  $('sc-tabs').addEventListener('keydown', (ev) => {
-    if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
-    const tabs = [...$('sc-tabs').querySelectorAll('button')];
-    const i = tabs.findIndex((b) => b.getAttribute('aria-selected') === 'true');
-    const next = tabs[(i + (ev.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-    if (next) { state.scenario = next.dataset.sc; renderScenarios(); $('sc-tabs').querySelector(`[data-sc="${CSS.escape(next.dataset.sc)}"]`)?.focus(); }
-  });
 
   /* Deep links: #ac-3, #s-2 or #<node-id>. Plain names only. */
   function fromHash() {
-    const h = decodeURIComponent(location.hash.slice(1)).toLowerCase();
+    let h = '';
+    try { h = decodeURIComponent(location.hash.slice(1)).toLowerCase(); } catch { /* not our link */ }
     if (!h) return;
-    const ac = criteria.find((c) => c.id.toLowerCase() === h);
-    const sc = scenarios.find((s) => s.id.toLowerCase() === h);
-    const nd = arr(arch.nodes).find((n) => n.id.toLowerCase() === h);
-    if (ac) goCriterion(ac.id); else if (sc) goScenario(sc.id); else if (nd) selectNode(nd.id, true);
+    const find = (map) => [...map.keys()].find((id) => id.toLowerCase() === h);
+    const ac = find(critById), sc = find(scById), nd = find(nodes);
+    if (ac) goCriterion(ac); else if (sc) goScenario(sc); else if (nd) goNode(nd);
   }
   addEventListener('hashchange', fromHash);
 
@@ -489,10 +554,11 @@
   const hot = window.claude?.hot;
   function start(saved) {
     if (saved && typeof saved === 'object') {
-      if (saved.module === 'all' || modules.some((m) => m.id === saved.module)) state.module = saved.module;
+      if (saved.module === 'all' || modById.has(saved.module)) state.module = saved.module;
       state.onlyOpen = !!saved.onlyOpen;
+      state.diff = !!saved.diff;
       if (nodes.has(saved.node)) state.node = saved.node;
-      state.stack = arr(saved.stack).filter((s) => symById.has(s));
+      state.stack = arr(saved.stack).filter((k) => typeof k === 'string' && derived.views[k]);
       if (scById.has(saved.scenario)) state.scenario = saved.scenario;
       state.openAc = arr(saved.openAc).filter((c) => critById.has(c));
     }

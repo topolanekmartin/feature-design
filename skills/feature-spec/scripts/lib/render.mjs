@@ -53,8 +53,8 @@ function fragmentFiles(spec) {
  * there are errors.
  */
 export function renderSpec(dirOrFile) {
-  const { spec, dir } = loadSpec(dirOrFile);
-  const { errors, warnings, derived } = validateSpec(spec, { dir });
+  const { spec: input, dir } = loadSpec(dirOrFile);
+  const { errors, warnings, derived, spec } = validateSpec(input, { dir });
   if (errors.length) return { html: null, errors, warnings };
 
   const fragments = {};

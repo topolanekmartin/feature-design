@@ -1,4 +1,4 @@
-# Architecture, modules and the implementation explorer
+# Architecture, modules and implementation
 
 ## Clusters
 
@@ -31,21 +31,74 @@ highlight.
 - A module is a deliverable slice: it can be built, reviewed and released on its own.
 - Modules and nodes are many-to-many. A module is not a cluster and not a component.
 - Name modules by outcome ("Conflict check API"), not by layer ("Backend").
-- 1 module is fine for a small feature. Then omit modules entirely: the context selector
-  disappears.
+- 1 module is fine for a small feature. Then omit modules entirely: the module buttons
+  disappear.
 
 ## Implementation skeletons
 
-The explorer shows `impl.code` of the selected node. Write a coherent skeleton, not snippets:
+The reader selects a node and sees its code under the diagram. The code must explain how this
+part of the system works. Give every new or modified node `impl` or `contracts`.
 
-- Show how the pieces connect: where data comes from, how it is transformed, what is
-  rendered or returned. Example: container → hook → API call → transform → component props.
-- Keep existing lines (no prefix) only where they give context to the change.
-- Mark proposed lines `+ ` and modified lines `~ `.
-- Use the project's language and style. 5–25 lines per node.
-- Every function, hook, type or component the reader may want to open → a `symbols[]` entry
-  with its own `code` or `signature`, `status`, `path`. Symbols nest: a symbol's code can
-  reference other symbols. The explorer keeps a breadcrumb for back navigation.
-- Do not add a separate symbol inventory or a second diagram.
-- Unresolved decisions that affect the code: a question in `nodes[].questions` or
-  `symbols[].questions`.
+Write `impl.code` as the **whole result after the feature**, in the language and style of the
+project, usually 8–30 lines. Fit the content to the responsibility of the node:
+
+| Node | The skeleton shows |
+|---|---|
+| UI component | data source, hooks, key conditions, what goes to child components, render, user actions |
+| hook, client logic | inputs, request, transformation, returned states |
+| API operation | the contract (method, path, input, output, errors), then the handler flow |
+| backend service, job | the main processing flow: reads, decisions, writes, failures, transaction |
+| database | table or migration: columns, types, keys, constraints, indexes |
+| game object, CLI command, library, infrastructure | its input, rule and output, in its own natural form |
+
+This is guidance, not a template. Leave out what the node does not do.
+
+Not enough: a file name, a signature, an isolated snippet, a text description, a comment in place
+of logic. Do not add a diagram that repeats the code.
+
+### Definitions the reader can open
+
+A `symbols[]` entry turns its name into a link in all code ("Go to definition").
+
+- Give it `code` (its definition), or `node` when an architecture node implements it
+  (`bookingService` → node `booking-service`). Without one of them there is no link.
+- A node whose name is an identifier (`useConflicts`) is a link already. Do not repeat it.
+- Declare functions, hooks, components, types, services and operations that the reader needs to
+  understand the change. Definitions can use other symbols: depth comes from nesting, so keep
+  each skeleton short.
+- Check that every symbol is used in some code. The validator lists the ones nobody can open.
+
+### Changes
+
+The renderer computes the diff. Never write `+` or `-` into code.
+
+- Modified node or symbol → add `before`: the same part as it is today. **Copy it from the source
+  file** in `path`; do not write it from memory. Use a line with only `…` for omitted code.
+  Keep `before` and `code` the same in all lines that do not change.
+- The validator compares `before` with the file. On a mismatch it warns, and the artifact calls the
+  comparison illustrative. Fix the text, not the warning.
+- No source code available (idea stage, other repository) → set `"illustrative": true` at the top.
+- After the feature is implemented, the file no longer matches `before`. That is expected.
+- New node → no `before`. There is nothing to compare, so the artifact shows no switch.
+
+### A node in several modules
+
+`impl.code` shows the entire feature. When two or more modules change the node, add
+`impl.modules`: the result after that module alone.
+
+```json
+"impl": {
+  "lang": "go", "before": "today", "code": "all modules",
+  "modules": [
+    { "module": "M1", "code": "today + M1" },
+    { "module": "M2", "code": "M1 + M2", "before": "after M1" }
+  ]
+}
+```
+
+Set `before` of a module only when it builds on another module. Copy it exactly from the `code` of
+that module; then the comparison counts as verified when that module is. See
+`../assets/examples/webhook-retries/spec.json`, node `dispatcher`.
+
+Unresolved decisions that affect the code: a question in `nodes[].questions` or
+`symbols[].questions`.

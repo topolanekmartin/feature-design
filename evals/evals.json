@@ -9,7 +9,7 @@
         "Reads the relevant code before asking questions",
         "Asks at most one direction-changing question before producing docs/specs/<id>/spec.json",
         "spec.json validates (hfa validate exits 0) and artifact.html exists",
-        "Undecided behaviour is a question or then:null, not invented",
+        "Undecided behaviour is a question or expected:null, not invented",
         "Architecture node paths exist in the repository or are marked new"
       ]
     },
