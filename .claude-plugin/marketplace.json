@@ -1,0 +1,14 @@
+{
+  "name": "feature-design",
+  "description": "Feature Design: feature specification plugin for Claude Code, built on Human First Artifacts principles.",
+  "owner": {
+    "name": "Feature Design contributors"
+  },
+  "plugins": [
+    {
+      "name": "feature-design",
+      "source": "./",
+      "description": "Feature specifications as one structured spec plus an interactive, self-contained artifact."
+    }
+  ]
+}

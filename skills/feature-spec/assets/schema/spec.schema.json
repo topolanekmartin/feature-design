@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/feature-design/feature-design/schema/spec.schema.json",
+  "title": "Feature Design specification",
+  "description": "The canonical source of truth for one feature. The renderer turns it into the interactive artifact. References between items are checked by validate.mjs, not by this schema.",
+  "type": "object",
+  "required": ["$schema", "version", "id", "title", "definition"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string", "pattern": "feature-design|human-first-artifacts" },
+    "version": { "const": 1 },
+    "lang": { "enum": ["en", "cs"], "description": "Language of the artifact interface. Default en. Write the spec text in the same language." },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "Stable feature slug. Never change it after the first publish." },
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "definition": { "type": "string", "minLength": 1, "maxLength": 400, "description": "One or two sentences: what the feature does and for whom." },
+    "updated": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "publication": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": { "type": "string" },
+        "slug": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "required": ["file"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string", "pattern": "\\.html$" },
+        "fidelity": { "enum": ["faithful", "approximation"] },
+        "basis": { "type": "string", "description": "What the preview imitates, e.g. 'src/ui/Calendar.tsx + tokens.css'." }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "nodes", "criteria"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "maxLength": 40 },
+          "summary": { "type": "string" },
+          "nodes": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+          "edges": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+          "criteria": { "type": "array", "items": { "$ref": "#/$defs/id" } }
+        }
+      }
+    },
+    "architecture": {
+      "type": "object",
+      "required": ["clusters", "nodes"],
+      "additionalProperties": false,
+      "properties": {
+        "clusters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "name": { "type": "string", "maxLength": 40 },
+              "kind": { "enum": ["frontend", "backend", "api", "data", "infrastructure", "package", "external", "other"] },
+              "path": { "type": "string" }
+            }
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "cluster", "change"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "name": { "type": "string", "maxLength": 40 },
+              "cluster": { "$ref": "#/$defs/id" },
+              "change": { "$ref": "#/$defs/change" },
+              "summary": { "type": "string" },
+              "path": { "type": "string" },
+              "impl": {
+                "type": "object",
+                "required": ["code"],
+                "additionalProperties": false,
+                "properties": {
+                  "lang": { "type": "string" },
+                  "code": { "type": "string", "description": "Skeleton. Lines that start with '+ ' are proposed, '~ ' modified, others existing." }
+                }
+              },
+              "contracts": { "type": "array", "items": { "type": "string" } },
+              "questions": { "type": "array", "items": { "$ref": "#/$defs/id" } }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "from": { "$ref": "#/$defs/id" },
+              "to": { "$ref": "#/$defs/id" },
+              "label": { "type": "string", "maxLength": 40 },
+              "change": { "$ref": "#/$defs/change" }
+            }
+          }
+        }
+      }
+    },
+    "symbols": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "kind", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "name": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$.]*$" },
+          "kind": { "enum": ["component", "hook", "function", "type", "class", "endpoint", "table", "query", "config", "other"] },
+          "status": { "enum": ["existing", "modified", "proposed"] },
+          "path": { "type": "string" },
+          "signature": { "type": "string" },
+          "summary": { "type": "string" },
+          "lang": { "type": "string" },
+          "code": { "type": "string" },
+          "questions": { "type": "array", "items": { "$ref": "#/$defs/id" } }
+        }
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^AC-[0-9]+$" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "status": { "$ref": "#/$defs/status" },
+          "source": { "type": "string", "description": "Where the criterion comes from: user, product intent, constraint, regulation." },
+          "nodes": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Architecture nodes where the behaviour lives. Set from the architecture, not from modules." }
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "kind", "status", "criteria", "given", "when", "then"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^S-[0-9]+$" },
+          "title": { "type": "string", "maxLength": 80 },
+          "kind": { "enum": ["normal", "edge", "failure"] },
+          "status": { "$ref": "#/$defs/status" },
+          "criteria": { "type": "array", "items": { "type": "string", "pattern": "^AC-[0-9]+$" } },
+          "given": { "type": "string" },
+          "when": { "type": "string" },
+          "then": { "type": ["string", "null"], "description": "null when the expected behaviour is not decided. Never invent it." },
+          "visual": { "$ref": "#/$defs/visual" },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "then"],
+              "additionalProperties": false,
+              "properties": {
+                "id": { "$ref": "#/$defs/id" },
+                "label": { "type": "string", "maxLength": 40 },
+                "then": { "type": "string" },
+                "visual": { "$ref": "#/$defs/visual" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^Q-[0-9]+$" },
+          "text": { "type": "string" },
+          "affects": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+          "options": { "type": "array", "items": { "type": "string" } },
+          "recommendation": { "type": "string" }
+        }
+      }
+    },
+    "discovery": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "mechanism", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "mechanism": { "type": "string" },
+          "modules": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+          "url": { "type": "string", "pattern": "^https?://" },
+          "screenshot": { "type": "string", "pattern": "\\.(png|jpe?g|webp|gif)$" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+    "status": { "enum": ["confirmed", "proposed", "open"] },
+    "change": { "enum": ["new", "modified", "reused"] },
+    "tone": { "enum": ["base", "new", "changed", "conflict", "open", "muted"] },
+    "visual": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["text", "timeline", "compare", "matrix", "tree", "states", "sequence", "custom"] },
+        "caption": { "type": "string" }
+      }
+    }
+  }
+}

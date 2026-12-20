@@ -1,0 +1,60 @@
+# Workflow
+
+## Start
+
+1. **Find an existing spec.** Look in `docs/specs/*/spec.json`. The user continues a feature
+   → load that spec. Never create a second spec for the same feature.
+2. **Restate intent** in one or two sentences: what, for whom, why. Mark what the user
+   confirmed and what you assume.
+3. **Inspect the project.** Read only what the feature touches:
+   - screens, components and the design system the preview must imitate;
+   - data flow: where data comes from, how it is transformed, where it is rendered;
+   - API, packages, infrastructure the feature crosses;
+   - existing mechanisms that already solve part of the problem. Reuse them (`=` nodes).
+4. **External discovery.** Search for 1–3 products, standards or libraries that solve the same
+   problem. Keep only items with a specific mechanism that changes the proposal. Record the
+   exact URL you read. Take a screenshot only when it is legitimately obtainable and shows
+   the mechanism better than words.
+5. **Ask.** Ask only a question whose answer can change the direction: who the user is, a
+   hard constraint, which of two incompatible behaviours. One question at a time, with your
+   recommendation. Everything else: decide as a `proposed` item and say so.
+6. **First artifact.** Create the spec with `init`, fill what you know, render. A useful first
+   artifact has: title, definition, preview or architecture, 3–6 criteria, 2–4 scenarios,
+   the open questions. It may be partial.
+
+## Iterate
+
+- Update the same `spec.json`. Keep every existing id. Never renumber criteria or scenarios;
+  a removed id is not reused.
+- A user answer to a question: update the affected items, set their status, then delete the
+  question.
+- A user approves a proposal: change `proposed` → `confirmed` only for the items the user
+  named.
+- Update `updated` (YYYY-MM-DD) on each change.
+- After each render: reply with the delta (what changed, what is open), not the whole spec.
+
+## Changed decision → impact
+
+When a confirmed decision changes:
+
+1. Find affected items: criteria and scenarios that mention it, nodes and symbols that
+   implement it, modules that cover it, the preview.
+2. Update what follows directly from the new decision.
+3. Items where the impact is unclear → add a question with `affects`, do not guess.
+4. Tell the user which items changed and which now wait for a decision.
+
+## Scope
+
+- In scope: what the user asked for and confirmed.
+- A useful addition you see → add it as `proposed`, mention it in one line. It is not in scope
+  until the user confirms.
+- A feature that grows past ~8 criteria per module or ~14 architecture nodes → propose a
+  split into modules or into two specs.
+
+## Superpowers
+
+If `superpowers:brainstorming` is active, it leads the conversation (questions, approaches,
+approval). This skill does not ask its own round of questions. It turns each confirmed
+answer into the spec and keeps the artifact current. Use the artifact as the visual companion
+of the design discussion. When brainstorming writes its design doc, link the spec path in
+it. The implementation plan is `superpowers:writing-plans`' job, fed by the handoff.

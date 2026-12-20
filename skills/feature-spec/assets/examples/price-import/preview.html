@@ -1,0 +1,60 @@
+<style>
+  :host { all: initial; display: block; font: 14px/1.45 Inter, system-ui, sans-serif; color: #111827; background: #f9fafb; }
+  .shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 380px; }
+  @media (max-width: 700px) { .shell { grid-template-columns: 1fr; } nav { display: none; } }
+  nav { background: #111827; color: #d1d5db; padding: 16px 12px; font-size: 13px; }
+  nav b { color: #fff; display: block; margin-bottom: 14px; font-size: 15px; }
+  nav a { display: block; padding: 6px 8px; border-radius: 6px; color: inherit; text-decoration: none; }
+  nav a.on { background: #374151; color: #fff; }
+  main { padding: 20px; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .drop { border: 2px dashed #9ca3af; border-radius: 10px; padding: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #fff; }
+  .drop button, .apply { font: inherit; border-radius: 6px; padding: 8px 14px; cursor: pointer; min-height: 40px; }
+  .drop button { border: 1px solid #d1d5db; background: #fff; }
+  .tbl { width: 100%; border-collapse: collapse; margin-top: 14px; background: #fff; font-size: 13px; }
+  .tbl th, .tbl td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; text-align: left; }
+  .tbl th { font-size: 12px; color: #6b7280; font-weight: 600; }
+  .warn { color: #b42318; font-weight: 600; }
+  .muted { color: #9ca3af; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 14px; }
+  .apply { border: 0; background: #4f46e5; color: #fff; font-weight: 600; }
+  .apply:disabled { background: #c7d2fe; cursor: not-allowed; }
+  .done { background: #ecfdf3; color: #067647; padding: 8px 12px; border-radius: 6px; }
+  .scroll { overflow-x: auto; }
+</style>
+<div class="shell">
+  <nav><b>Shopwise admin</b><a href="#">Orders</a><a href="#">Products</a><a class="on" href="#">Prices</a><a href="#">Customers</a></nav>
+  <main>
+    <h1>Import prices</h1>
+    <div class="drop"><span id="fname">Drop a CSV here or</span><button type="button" id="load">Use sample: supplier-dec.csv</button></div>
+    <div id="result"></div>
+  </main>
+</div>
+<script>
+  const $ = (id) => root.getElementById(id);
+  const catalogue = { 'T-100': { name: 'Sencha 100 g', price: 189, cost: 170 }, 'T-200': { name: 'Assam 100 g', price: 149, cost: 90 }, 'T-300': { name: 'Rooibos 100 g', price: 129, cost: 70 } };
+  const csv = [['T-100', 199], ['T-200', 149], ['T-300', 139]];
+  let rows = [];
+  const margin = (p, c) => Math.round(((p - c) / p) * 100);
+  function draw() {
+    const changed = rows.filter((r) => r.kind === 'change');
+    $('result').innerHTML = `<div class="scroll"><table class="tbl"><thead><tr><th></th><th>SKU</th><th>Product</th><th>Now</th><th>New</th><th>Margin</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${r.kind === 'change' ? `<input type="checkbox" data-i="${i}" ${r.on ? 'checked' : ''} aria-label="Apply ${r.sku}">` : ''}</td><td>${r.sku}</td><td>${r.name}</td><td>${r.old} Kč</td><td>${r.kind === 'same' ? '<span class="muted">unchanged</span>' : r.next + ' Kč'}</td><td class="${r.m < 15 ? 'warn' : ''}">${r.m} %${r.m < 15 ? ' · low' : ''}</td></tr>`).join('')}</tbody></table></div>
+      <div class="bar"><span>${changed.filter((r) => r.on).length} of ${changed.length} changes selected</span><button class="apply" id="apply" ${changed.some((r) => r.on) ? '' : 'disabled'}>Apply prices</button></div>`;
+  }
+  $('load').addEventListener('click', () => {
+    $('fname').textContent = 'supplier-dec.csv · 3 rows';
+    rows = csv.map(([sku, price]) => {
+      const c = catalogue[sku];
+      const m = margin(price, c.cost);
+      return { sku, name: c.name, old: c.price, next: price, m, kind: price === c.price ? 'same' : 'change', on: price !== c.price && m >= 15 };
+    });
+    draw();
+  });
+  $('result').addEventListener('change', (e) => { const i = e.target.dataset.i; if (i !== undefined) { rows[i].on = e.target.checked; draw(); } });
+  $('result').addEventListener('click', (e) => {
+    if (e.target.id !== 'apply') return;
+    const n = rows.filter((r) => r.on).length;
+    $('result').innerHTML = `<p class="done">${n} price${n > 1 ? 's' : ''} updated. The change is in the audit log.</p>`;
+  });
+  root.querySelectorAll('nav a').forEach((a) => a.addEventListener('click', (e) => e.preventDefault()));
+</script>

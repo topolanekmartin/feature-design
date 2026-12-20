@@ -1,0 +1,27 @@
+{
+  "description": "Prompts for activation checks. The hook classifier must match these; the skill description is checked with the same lists in live evals.",
+  "should_trigger": [
+    "Let's specify a new feature: warn users about booking conflicts in the room planner.",
+    "I want to design a feature for bulk price import from supplier CSV files.",
+    "Write acceptance criteria and scenarios for the webhook retry behaviour.",
+    "How should the export dialog work when the report has more than 100k rows?",
+    "Continue the spec for room booking conflicts; the answer to Q-2 is: check while typing.",
+    "We need a PRD for team permissions on shared folders.",
+    "Pojďme specifikovat novou funkci: hromadný import cen.",
+    "Navrhni feature pro upozornění na kolize rezervací.",
+    "Doplň akceptační kritéria a scénáře pro export do CSV.",
+    "Jak by to mělo fungovat, když uživatel nahraje soubor s neznámým SKU?"
+  ],
+  "should_not_trigger": [
+    "Fix the failing test in BookingService.",
+    "Rename useConflicts to useBookingConflicts.",
+    "Run the tests.",
+    "There is a crash with this stack trace in the dispatcher.",
+    "What does the overlapping() query do?",
+    "Refactor the price service into smaller functions.",
+    "Bump React to 19.",
+    "Oprav chybu v exportu.",
+    "Spusť testy.",
+    "Přejmenuj komponentu ConflictBanner."
+  ]
+}

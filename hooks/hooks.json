@@ -1,0 +1,20 @@
+{
+  "description": "Feature Design: activation hint for feature specification prompts; validate and re-render a spec after each edit of its directory.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/on-prompt.mjs\"", "timeout": 10 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/on-edit.mjs\"", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}

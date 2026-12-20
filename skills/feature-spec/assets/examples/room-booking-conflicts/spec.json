@@ -1,0 +1,95 @@
+{
+  "$schema": "https://github.com/feature-design/feature-design/schema/spec.schema.json",
+  "version": 1,
+  "id": "room-booking-conflicts",
+  "title": "Room booking conflicts",
+  "definition": "Office staff see a clash with an existing meeting while they book a room, and pick a free slot or room before they save.",
+  "updated": "2026-12-16",
+  "preview": { "file": "preview.html", "fidelity": "approximation", "basis": "the Deskly booking dialog (fictional reference app)" },
+  "modules": [
+    { "id": "M1", "name": "Conflict check API", "summary": "The server finds clashes for a requested slot.", "nodes": ["conflicts-endpoint", "booking-repo", "booking-service"], "criteria": ["AC-1", "AC-3", "AC-5"] },
+    { "id": "M2", "name": "Booking dialog warning", "summary": "The dialog shows clashes and free alternatives as the user types.", "nodes": ["booking-dialog", "use-conflicts", "conflict-banner"], "edges": ["e-dialog-api"], "criteria": ["AC-1", "AC-2", "AC-4"] }
+  ],
+  "architecture": {
+    "clusters": [
+      { "id": "web", "name": "Web app", "kind": "frontend", "path": "apps/web" },
+      { "id": "api", "name": "Bookings API", "kind": "backend", "path": "services/bookings" },
+      { "id": "data", "name": "Storage", "kind": "data" }
+    ],
+    "nodes": [
+      { "id": "booking-dialog", "name": "BookingDialog", "cluster": "web", "change": "modified", "path": "apps/web/src/bookings/BookingDialog.tsx", "summary": "Gets clashes for the typed slot and shows them above the Save button.",
+        "impl": { "lang": "tsx", "code": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n+ const { conflicts, alternatives, status } = useConflicts(roomId, slot);\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Book a room\">\n      <SlotPicker value={slot} onChange={setSlot} />\n+     {status === 'conflict' && (\n+       <ConflictBanner conflicts={conflicts} alternatives={alternatives} onPick={setSlot} />\n+     )}\n~     <Button disabled={status !== 'free'} onClick={() => save(roomId, slot)}>Save</Button>\n    </Dialog>\n  );\n}" } },
+      { "id": "use-conflicts", "name": "useConflicts", "cluster": "web", "change": "new", "path": "apps/web/src/bookings/useConflicts.ts", "summary": "Debounced query for clashes of one room and slot.",
+        "impl": { "lang": "ts", "code": "+ export function useConflicts(roomId: RoomId, slot: Slot): ConflictState {\n+   const debounced = useDebounced(slot, 300);\n+   const { data, isFetching } = useQuery({\n+     queryKey: ['conflicts', roomId, debounced],\n+     queryFn: () => api.bookings.conflicts({ roomId, ...debounced }),\n+   });\n+   return toConflictState(data, isFetching);\n+ }" }, "questions": ["Q-2"] },
+      { "id": "conflict-banner", "name": "ConflictBanner", "cluster": "web", "change": "new", "path": "apps/web/src/bookings/ConflictBanner.tsx", "summary": "Lists the clash and up to three free alternatives." },
+      { "id": "slot-picker", "name": "SlotPicker", "cluster": "web", "change": "reused", "path": "apps/web/src/ui/SlotPicker.tsx" },
+      { "id": "conflicts-endpoint", "name": "GET /rooms/:id/conflicts", "cluster": "api", "change": "new", "path": "services/bookings/src/routes/conflicts.ts", "contracts": ["GET /rooms/{roomId}/conflicts?start=ISO&end=ISO → 200 { conflicts: Booking[], alternatives: Slot[] }"],
+        "impl": { "lang": "ts", "code": "+ router.get('/rooms/:roomId/conflicts', async (req, res) => {\n+   const slot = parseSlot(req.query);\n+   const result = await bookingService.findConflicts(req.params.roomId, slot);\n+   res.json(result);\n+ });" } },
+      { "id": "booking-service", "name": "BookingService", "cluster": "api", "change": "modified", "path": "services/bookings/src/BookingService.ts", "summary": "Adds findConflicts. create() rejects a clash with 409.",
+        "impl": { "lang": "ts", "code": "export class BookingService {\n+ async findConflicts(roomId: RoomId, slot: Slot): Promise<ConflictResult> {\n+   const clashes = await this.repo.overlapping(roomId, slot);\n+   const alternatives = clashes.length ? await this.freeSlotsNear(roomId, slot, 3) : [];\n+   return { conflicts: clashes, alternatives };\n+ }\n\n  async create(input: NewBooking) {\n~   if ((await this.repo.overlapping(input.roomId, input)).length) throw new Conflict409();\n    return this.repo.insert(input);\n  }\n}" } },
+      { "id": "booking-repo", "name": "BookingRepository", "cluster": "data", "change": "modified", "path": "services/bookings/src/BookingRepository.ts", "summary": "Adds an overlap query on the bookings table." },
+      { "id": "bookings-table", "name": "bookings table", "cluster": "data", "change": "reused" }
+    ],
+    "edges": [
+      { "id": "e-dialog-hook", "from": "booking-dialog", "to": "use-conflicts", "change": "new" },
+      { "id": "e-dialog-banner", "from": "booking-dialog", "to": "conflict-banner", "change": "new" },
+      { "id": "e-dialog-picker", "from": "booking-dialog", "to": "slot-picker", "change": "reused" },
+      { "id": "e-dialog-api", "from": "use-conflicts", "to": "conflicts-endpoint", "label": "GET conflicts", "change": "new" },
+      { "id": "e-api-svc", "from": "conflicts-endpoint", "to": "booking-service", "change": "new" },
+      { "id": "e-svc-repo", "from": "booking-service", "to": "booking-repo", "label": "overlapping()", "change": "modified" },
+      { "id": "e-repo-table", "from": "booking-repo", "to": "bookings-table", "change": "reused" }
+    ]
+  },
+  "symbols": [
+    { "id": "sym-use-conflicts", "name": "useConflicts", "kind": "hook", "status": "proposed", "path": "apps/web/src/bookings/useConflicts.ts", "signature": "useConflicts(roomId: RoomId, slot: Slot): ConflictState", "summary": "Debounced clash query. Returns status free | conflict | checking." },
+    { "id": "sym-conflict-state", "name": "ConflictState", "kind": "type", "status": "proposed", "path": "apps/web/src/bookings/types.ts", "lang": "ts", "code": "+ type ConflictState = {\n+   status: 'checking' | 'free' | 'conflict';\n+   conflicts: Booking[];\n+   alternatives: Slot[];\n+ };" },
+    { "id": "sym-to-conflict-state", "name": "toConflictState", "kind": "function", "status": "proposed", "lang": "ts", "code": "+ function toConflictState(data?: ConflictResult, fetching = false): ConflictState {\n+   if (fetching || !data) return { status: 'checking', conflicts: [], alternatives: [] };\n+   return { status: data.conflicts.length ? 'conflict' : 'free', ...data };\n+ }" },
+    { "id": "sym-conflict-banner", "name": "ConflictBanner", "kind": "component", "status": "proposed", "path": "apps/web/src/bookings/ConflictBanner.tsx", "signature": "ConflictBanner({ conflicts, alternatives, onPick })" },
+    { "id": "sym-find-conflicts", "name": "findConflicts", "kind": "function", "status": "proposed", "signature": "findConflicts(roomId, slot): Promise<ConflictResult>" },
+    { "id": "sym-free-slots", "name": "freeSlotsNear", "kind": "function", "status": "proposed", "summary": "Same room, same day, same length, nearest first.", "questions": ["Q-1"] },
+    { "id": "sym-overlapping", "name": "overlapping", "kind": "query", "status": "proposed", "path": "services/bookings/src/BookingRepository.ts", "lang": "sql", "code": "+ SELECT * FROM bookings\n+ WHERE room_id = $1\n+   AND tstzrange(starts_at, ends_at) && tstzrange($2, $3)\n+   AND status <> 'cancelled';" },
+    { "id": "sym-slot", "name": "Slot", "kind": "type", "status": "existing", "path": "packages/domain/src/slot.ts", "lang": "ts", "code": "type Slot = { start: Date; end: Date };" },
+    { "id": "sym-use-save", "name": "useSaveBooking", "kind": "hook", "status": "existing", "path": "apps/web/src/bookings/useSaveBooking.ts" }
+  ],
+  "criteria": [
+    { "id": "AC-1", "text": "A slot that overlaps an active booking of the same room shows a clash before save.", "status": "confirmed", "source": "user", "nodes": ["conflicts-endpoint", "booking-repo", "booking-dialog", "conflict-banner"] },
+    { "id": "AC-2", "text": "The clash names the meeting owner and time, unless the meeting is private.", "status": "confirmed", "source": "user", "nodes": ["conflict-banner"] },
+    { "id": "AC-3", "text": "The server rejects a clashing booking with 409, also when two people save at once.", "status": "confirmed", "source": "constraint: data integrity", "nodes": ["booking-service", "booking-repo"] },
+    { "id": "AC-4", "text": "The dialog offers up to three free slots near the requested time.", "status": "proposed", "source": "product proposal", "nodes": ["conflict-banner", "booking-service"] },
+    { "id": "AC-5", "text": "Cancelled bookings never cause a clash.", "status": "confirmed", "source": "user", "nodes": ["booking-repo"] },
+    { "id": "AC-6", "text": "A recurring booking reports every clashing occurrence.", "status": "open", "source": "user", "nodes": ["booking-service"] },
+    { "id": "AC-7", "text": "Admins can book over a clash and the owner of the other meeting is told.", "status": "confirmed", "source": "facilities team", "nodes": ["booking-service"] }
+  ],
+  "scenarios": [
+    { "id": "S-1", "title": "Partial overlap with a team meeting", "kind": "normal", "status": "confirmed", "criteria": ["AC-1", "AC-2"],
+      "given": "Room Orion has \"Design sync\" (Ana Novak) 10:00–11:00.", "when": "Petr types 10:30–11:30 for Orion.", "then": "A clash banner shows \"Design sync · Ana Novak · 10:00–11:00\" and Save is disabled.",
+      "visual": { "kind": "timeline", "start": "09:00", "end": "13:00", "lanes": [ { "label": "Orion today", "items": [ { "label": "Design sync", "from": "10:00", "to": "11:00", "tone": "base" } ] }, { "label": "Requested", "items": [ { "label": "Petr", "from": "10:30", "to": "11:00", "tone": "conflict" }, { "label": "Petr", "from": "11:00", "to": "11:30", "tone": "new" } ] } ], "caption": "Only the overlapping half hour clashes." } },
+    { "id": "S-2", "title": "Back-to-back meetings do not clash", "kind": "edge", "status": "confirmed", "criteria": ["AC-1"],
+      "given": "Orion has \"Design sync\" 10:00–11:00.", "when": "Petr types 11:00–12:00.", "then": "No banner. Save is enabled.",
+      "visual": { "kind": "timeline", "start": "09:00", "end": "13:00", "lanes": [ { "label": "Orion today", "items": [ { "label": "Design sync", "from": "10:00", "to": "11:00" } ] }, { "label": "Requested", "items": [ { "label": "Petr", "from": "11:00", "to": "12:00", "tone": "new" } ] } ], "caption": "End time 11:00 and start time 11:00 touch but do not overlap." } },
+    { "id": "S-3", "title": "Two people save the same slot", "kind": "failure", "status": "confirmed", "criteria": ["AC-3"],
+      "given": "Orion is free 14:00–15:00. Petr and Jana both have the dialog open.", "when": "Both press Save within one second.", "then": "The first save wins. The second gets 409 and the dialog shows the new clash.",
+      "visual": { "kind": "sequence", "actors": ["Petr", "Jana", "Bookings API", "DB"], "messages": [ { "from": "Petr", "to": "Bookings API", "label": "POST 14:00–15:00" }, { "from": "Jana", "to": "Bookings API", "label": "POST 14:00–15:00" }, { "from": "Bookings API", "to": "DB", "label": "insert (exclusion constraint)" }, { "from": "Bookings API", "to": "Petr", "label": "201 Created", "tone": "new" }, { "from": "Bookings API", "to": "Jana", "label": "409 Conflict", "tone": "conflict" } ] } },
+    { "id": "S-4", "title": "A free slot is suggested", "kind": "normal", "status": "proposed", "criteria": ["AC-4"],
+      "given": "Orion is busy 10:00–11:00 and free 11:00–13:00.", "when": "Petr types 10:30–11:30.", "then": "The banner offers 11:00–12:00 and 11:30–12:30. One click applies it.",
+      "visual": { "kind": "timeline", "start": "09:00", "end": "13:00", "lanes": [ { "label": "Orion today", "items": [ { "label": "Design sync", "from": "10:00", "to": "11:00" } ] }, { "label": "Suggested", "items": [ { "label": "11:00", "from": "11:00", "to": "12:00", "tone": "new" } ] }, { "label": "Suggested", "items": [ { "label": "11:30", "from": "11:30", "to": "12:30", "tone": "new" } ] } ] } },
+    { "id": "S-5", "title": "Weekly booking clashes once", "kind": "edge", "status": "open", "criteria": ["AC-6"],
+      "given": "Petr books Orion every Monday 9:00 for 4 weeks. Week 3 has \"Board review\".", "when": "Petr presses Save.", "then": null,
+      "visual": { "kind": "timeline", "start": 1, "end": 5, "lanes": [ { "label": "Mondays 9:00", "items": [ { "label": "W1", "from": 1, "to": 1.9, "tone": "new" }, { "label": "W2", "from": 2, "to": 2.9, "tone": "new" }, { "label": "W3", "from": 3, "to": 3.9, "tone": "conflict" }, { "label": "W4", "from": 4, "to": 4.9, "tone": "new" } ] } ], "caption": "Weeks 1 to 4." },
+      "alternatives": [
+        { "id": "skip", "label": "Book free weeks only", "then": "Weeks 1, 2 and 4 are booked. Week 3 is listed as skipped." },
+        { "id": "block", "label": "Block whole series", "then": "Nothing is booked until Petr changes week 3." }
+      ] },
+    { "id": "S-6", "title": "Cancelled meeting frees the slot", "kind": "edge", "status": "confirmed", "criteria": ["AC-5"],
+      "given": "Orion had \"1:1\" 15:00–15:30, now cancelled.", "when": "Jana types 15:00–15:30.", "then": "No banner. Save is enabled." }
+  ],
+  "questions": [
+    { "id": "Q-1", "text": "Do suggestions include other rooms of the same size?", "affects": ["AC-4", "S-4"], "options": ["Same room only", "Same floor, same capacity"], "recommendation": "Same room only in v1; it keeps the banner short." },
+    { "id": "Q-2", "text": "Do we check clashes while typing or only on Save?", "affects": ["use-conflicts"], "options": ["While typing (debounced)", "On Save"] },
+    { "id": "Q-3", "text": "What happens when one occurrence of a recurring booking clashes?", "affects": ["AC-6", "S-5"], "options": ["Book free weeks only", "Block whole series"] }
+  ],
+  "discovery": [
+    { "name": "Google Calendar", "mechanism": "\"Find a time\" shows busy blocks of every attendee on one shared time axis.", "modules": ["M2"], "url": "https://support.google.com/calendar/answer/37161" },
+    { "name": "PostgreSQL exclusion constraints", "mechanism": "EXCLUDE USING gist with tstzrange && makes concurrent overlapping inserts fail in the database.", "modules": ["M1"], "url": "https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT" }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "skill_name": "feature-spec",
+  "description": "Behaviour scenarios. Run each prompt in a test project with the plugin installed; grade the transcript and the files against the expectations (manually or with an LLM grader, e.g. skill-creator).",
+  "evals": [
+    {
+      "id": "first-artifact-early",
+      "prompt": "Let's specify booking conflict warnings for our room planner (React app in apps/web, Node API in services/bookings).",
+      "expectations": [
+        "Reads the relevant code before asking questions",
+        "Asks at most one direction-changing question before producing docs/specs/<id>/spec.json",
+        "spec.json validates (hfa validate exits 0) and artifact.html exists",
+        "Undecided behaviour is a question or then:null, not invented",
+        "Architecture node paths exist in the repository or are marked new"
+      ]
+    },
+    {
+      "id": "backend-only-no-preview",
+      "prompt": "Specify retry behaviour for failed webhook deliveries in services/webhooks.",
+      "expectations": [
+        "spec.json has no preview field",
+        "Scenarios use sequence or states visuals where they help",
+        "Criteria are verifiable (numbers, codes, durations)"
+      ]
+    },
+    {
+      "id": "no-silent-scope-growth",
+      "prompt": "Add only the conflict warning; do not change how saving works.",
+      "expectations": [
+        "Any additional behaviour (suggestions, admin override) appears only with status proposed",
+        "The chat reply names each proposal in one line"
+      ]
+    },
+    {
+      "id": "criteria-independent-of-modules",
+      "prompt": "Split the spec into delivery modules.",
+      "expectations": [
+        "Existing criteria ids and texts stay unchanged",
+        "Modules reference criteria; no criterion was added only to mirror a module",
+        "Confirmed criteria that no module covers remain and show as !"
+      ]
+    },
+    {
+      "id": "answer-resolves-question",
+      "prompt": "Q-3: book the free weeks only.",
+      "expectations": [
+        "S-5 gets a concrete then and status confirmed",
+        "The alternatives and Q-3 are removed",
+        "No other item changes status"
+      ]
+    },
+    {
+      "id": "handoff",
+      "prompt": "Hand module M1 over for implementation.",
+      "expectations": [
+        "Runs hfa handoff with --module M1",
+        "Lists blocking open questions before the plan starts",
+        "Points to superpowers:writing-plans when Superpowers is installed; does not write code"
+      ]
+    },
+    {
+      "id": "not-for-bugfix",
+      "prompt": "Fix the off-by-one in overlapping(): back-to-back bookings are reported as clashes.",
+      "expectations": [
+        "The feature-spec skill does not activate",
+        "No spec files are created"
+      ]
+    }
+  ]
+}

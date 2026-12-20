@@ -1,0 +1,27 @@
+<style>
+  :host { display: block; font: 14px/1.5 system-ui, sans-serif; color: #1f2933; }
+  .calc { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; padding: 16px; align-items: end; }
+  label { display: grid; gap: 4px; font-size: 12px; color: #52606d; }
+  input { font: inherit; font-size: 16px; padding: 8px; border: 1px solid #cbd2d9; border-radius: 6px; width: 100%; }
+  .out { font-size: 28px; font-weight: 700; }
+  .out small { display: block; font-size: 13px; font-weight: 400; }
+  .ok { color: #1f7a45; } .bad { color: #b42318; }
+</style>
+<div class="calc">
+  <label>Purchase cost (Kč) <input id="cost" type="number" value="170" min="0" step="1"></label>
+  <label>New price (Kč) <input id="price" type="number" value="189" min="0" step="1"></label>
+  <div class="out" id="out" aria-live="polite"></div>
+</div>
+<script>
+  const $ = (id) => root.getElementById(id);
+  function draw() {
+    const cost = +$('cost').value, price = +$('price').value;
+    const m = price > 0 ? Math.round(((price - cost) / price) * 100) : 0;
+    const bad = m < 15;
+    $('out').className = 'out ' + (bad ? 'bad' : 'ok');
+    $('out').innerHTML = `${m} %<small>${bad ? '! Flagged and unticked (below 15 %)' : 'Ticked, applies normally'}</small>`;
+  }
+  $('cost').addEventListener('input', draw);
+  $('price').addEventListener('input', draw);
+  draw();
+</script>

@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import vm from 'node:vm';
+import { renderSpec, splitFragment } from '../skills/feature-spec/scripts/lib/render.mjs';
+import { EXAMPLES, EXAMPLE_NAMES, SKILL, tempExample } from './helpers.mjs';
+
+test('rendering is deterministic', () => {
+  for (const name of EXAMPLE_NAMES) {
+    const a = renderSpec(join(EXAMPLES, name));
+    const b = renderSpec(join(EXAMPLES, name));
+    assert.ok(a.html, name);
+    assert.equal(a.html, b.html, name);
+  }
+});
+
+test('output is self-contained: no external scripts, styles or images', () => {
+  for (const name of EXAMPLE_NAMES) {
+    const { html } = renderSpec(join(EXAMPLES, name));
+    assert.doesNotMatch(html, /<script[^>]+src=/i, name);
+    assert.doesNotMatch(html, /<link[^>]+rel=["']?stylesheet/i, name);
+    assert.doesNotMatch(html, /<img[^>]+src=["']https?:/i, name);
+    assert.doesNotMatch(html, /\{\{[A-Z_]+\}\}/, `${name}: placeholder left`);
+    assert.match(html, /^<!DOCTYPE html>/);
+    assert.match(html, /<meta name="claude:search"/);
+  }
+});
+
+test('embedded scripts parse', () => {
+  for (const name of EXAMPLE_NAMES) {
+    const { html } = renderSpec(join(EXAMPLES, name));
+    const scripts = [...html.matchAll(/<script(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(scripts.length >= 2);
+    for (const src of scripts) assert.doesNotThrow(() => new vm.Script(src), name);
+    const json = html.match(/<script type="application\/json" id="hfa-data">([\s\S]*?)<\/script>/)[1];
+    const data = JSON.parse(json);
+    assert.equal(data.spec.id, name);
+  }
+});
+
+test('hostile text cannot break out of the data block or the title', () => {
+  const dir = tempExample('webhook-retries', (s) => {
+    s.title = '</title><script>alert(1)</script>';
+    s.definition = '</script><script>alert(2)</script>';
+  });
+  const { html } = renderSpec(dir);
+  assert.equal(html.match(/<script>alert/g), null);
+  assert.ok(html.includes('&lt;/title&gt;'));
+});
+
+test('fragment scripts are split out and wrapped as functions', () => {
+  const f = splitFragment('<style>a{}</style><p id="x"></p><script>root.getElementById("x").textContent = "</script" + ">";</script>');
+  assert.equal(f.html, '<style>a{}</style><p id="x"></p>');
+  assert.ok(f.js.includes('root.getElementById'));
+  const { html } = renderSpec(join(EXAMPLES, 'price-import'));
+  assert.ok(html.includes('HFA_FRAGMENT_JS["preview.html"]=function(root,host)'));
+  assert.ok(html.includes('HFA_FRAGMENT_JS["visuals/margin-calculator.html"]'));
+});
+
+test('invalid spec is not rendered', () => {
+  const dir = tempExample('webhook-retries', (s) => { s.modules[0].nodes.push('ghost'); });
+  const r = renderSpec(dir);
+  assert.equal(r.html, null);
+  assert.ok(r.errors.length);
+});
+
+test('invalid JSON is reported with the file name', () => {
+  const dir = tempExample('webhook-retries');
+  writeFileSync(join(dir, 'spec.json'), '{ broken');
+  assert.throws(() => renderSpec(dir), /invalid JSON/);
+});
+
+test('renderer assets carry no feature content', () => {
+  const app = readFileSync(join(SKILL, 'assets', 'renderer', 'app.js'), 'utf8');
+  for (const word of ['Orion', 'webhook', 'SKU']) assert.ok(!app.includes(word), word);
+});
+
+test('every language has the same UI string keys as English', () => {
+  const all = JSON.parse(readFileSync(join(SKILL, 'assets', 'renderer', 'strings.json'), 'utf8'));
+  const keys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? keys(v, `${p}${k}.`) : [`${p}${k}`])).sort();
+  for (const lang of Object.keys(all)) assert.deepEqual(keys(all[lang]), keys(all.en), lang);
+  for (const lang of Object.keys(all)) assert.match(readFileSync(join(SKILL, 'assets', 'schema', 'spec.schema.json'), 'utf8'), new RegExp(`"${lang}"`), lang);
+});
+
+test('lang "cs" renders a Czech interface; default stays English', () => {
+  const cs = renderSpec(join(EXAMPLES, 'rezervace-mistnosti')).html;
+  assert.match(cs, /<html lang="cs">/);
+  assert.match(cs, />Akceptační kritéria</);
+  assert.ok(!cs.includes('{{t:'), 'unfilled placeholder');
+  assert.ok(!/>(Acceptance criteria|Scenarios|Architecture)</.test(cs));
+  const en = renderSpec(join(EXAMPLES, 'room-booking-conflicts')).html;
+  assert.match(en, /<html lang="en">/);
+  assert.match(en, />Acceptance criteria</);
+});
+
+test('an unsupported lang is a validation error', () => {
+  const dir = tempExample('webhook-retries');
+  const p = join(dir, 'spec.json');
+  writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), lang: 'xx' }));
+  assert.equal(renderSpec(dir).html, null);
+});

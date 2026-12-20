@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+// Feature Design CLI. No dependencies; needs Node.js 18+.
+//
+//   node hfa.mjs init <dir> --id <slug> --title "<title>" --definition "<text>"
+//   node hfa.mjs validate <dir|spec.json>
+//   node hfa.mjs render <dir|spec.json> [--out <file>]
+//   node hfa.mjs handoff <dir|spec.json> [--module <id>] [--out <file>]
+//
+// Exit codes: 0 ok, 1 spec errors, 2 usage error.
+
+import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { loadSpec, renderToFile } from './lib/render.mjs';
+import { validateSpec } from './lib/validate.mjs';
+import { buildHandoff } from './lib/handoff.mjs';
+
+const SCHEMA_URL = 'https://github.com/feature-design/feature-design/schema/spec.schema.json';
+
+function parseArgs(argv) {
+  const pos = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith('--')) flags[argv[i].slice(2)] = argv[i + 1]?.startsWith('--') || argv[i + 1] === undefined ? true : argv[++i];
+    else pos.push(argv[i]);
+  }
+  return { pos, flags };
+}
+
+function report(errors, warnings) {
+  for (const e of errors) console.log(`error   ${e}`);
+  for (const w of warnings) console.log(`warning ${w}`);
+}
+
+function usage(msg) {
+  if (msg) console.error(msg);
+  console.error('usage: hfa.mjs <init|validate|render|handoff> <dir|spec.json> [options]');
+  process.exit(2);
+}
+
+const [cmd, ...rest] = process.argv.slice(2);
+const { pos, flags } = parseArgs(rest);
+const target = pos[0];
+if (!cmd || !target) usage();
+
+try {
+  if (cmd === 'init') {
+    if (!flags.id || !flags.title) usage('init needs --id and --title');
+    const file = join(target, 'spec.json');
+    if (existsSync(file)) usage(`${file} exists; init never overwrites`);
+    mkdirSync(target, { recursive: true });
+    const spec = {
+      $schema: SCHEMA_URL,
+      version: 1,
+      id: flags.id,
+      title: flags.title,
+      definition: typeof flags.definition === 'string' ? flags.definition : 'Not defined yet.',
+      updated: new Date().toLocaleDateString('sv-SE'),
+      modules: [],
+      architecture: { clusters: [], nodes: [], edges: [] },
+      symbols: [],
+      criteria: [],
+      scenarios: [],
+      questions: [],
+      discovery: [],
+    };
+    writeFileSync(file, JSON.stringify(spec, null, 2) + '\n');
+    console.log(`created ${file}`);
+  } else if (cmd === 'validate') {
+    const { spec, dir } = loadSpec(target);
+    const { errors, warnings } = validateSpec(spec, { dir });
+    report(errors, warnings);
+    console.log(errors.length ? `invalid: ${errors.length} error(s)` : `valid${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`);
+    process.exit(errors.length ? 1 : 0);
+  } else if (cmd === 'render') {
+    const r = renderToFile(target, typeof flags.out === 'string' ? flags.out : undefined);
+    report(r.errors, r.warnings);
+    if (!r.html) { console.log('not rendered: fix the errors'); process.exit(1); }
+    console.log(`rendered ${relative(process.cwd(), r.file) || r.file}`);
+  } else if (cmd === 'handoff') {
+    const { spec, file } = loadSpec(target);
+    const md = buildHandoff(spec, { moduleId: typeof flags.module === 'string' ? flags.module : undefined, specPath: relative(process.cwd(), file).replace(/\\/g, '/') });
+    if (typeof flags.out === 'string') { writeFileSync(flags.out, md); console.log(`wrote ${flags.out}`); }
+    else process.stdout.write(md);
+  } else {
+    usage(`unknown command "${cmd}"`);
+  }
+} catch (e) {
+  console.error(`error   ${e.message}`);
+  process.exit(1);
+}

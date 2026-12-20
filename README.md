@@ -1,0 +1,96 @@
+# Feature Design
+
+A Claude Code plugin for specifying software features in a form people can take in quickly.
+Claude keeps **one structured spec** (`spec.json`) as the source of truth. A fixed renderer turns
+it into **one interactive, self-contained HTML artifact**. The layout is the same for every feature,
+so readers always know where to look.
+
+```
+conversation ─▶ spec.json ─▶ validate ─▶ render ─▶ artifact.html ─▶ (publish) ─▶ handoff.md
+                  ▲                │
+                  └── errors ──────┘   (hook, after each edit)
+```
+
+## What the artifact shows
+
+1. Title and one-sentence definition
+2. **Product preview**: a working imitation of the real UI with sample data (user-facing features only)
+3. **Context selector**: entire feature or one delivery module, plus "Unresolved only"
+4. **Architecture**: clusters from the real codebase; `+` new, `~` modified, `=` reused; click a node
+5. **Implementation explorer**: a code skeleton of the selected node; click a symbol to open its definition, then go back with the breadcrumbs
+6. **Acceptance criteria**: stable ids; `?` unresolved, `!` confirmed but no module plans it
+7. **Scenarios**: Given / When / Then with a visualization chosen for the content (timeline, before/after, matrix, tree, states, sequence or a custom mockup); alternatives can be explored without changing the spec
+8. **External discovery**: products and sources that inspired the proposal, with URLs
+
+Open a rendered example: `npm run examples`, then open `skills/feature-spec/assets/examples/*/artifact.html`.
+
+## Install
+
+Requires Claude Code and Node.js 18 or later. Nothing else: no account, no API key, no service.
+
+```bash
+claude plugin marketplace add <path-or-git-url-of-this-repo>
+claude plugin install feature-design@feature-design --scope user
+```
+
+Update: `claude plugin update feature-design`. Remove: `claude plugin uninstall feature-design`.
+For a quick trial without installing: `claude --plugin-dir <path-to-this-repo>`.
+
+## Use
+
+Talk about a feature: "Let's specify booking conflict warnings for the room planner." The skill
+activates by itself. A small hook adds a one-line hint when a prompt looks like specification
+work and stays silent otherwise. You can also call it directly: `/feature-design:feature-spec`.
+
+Each feature lives in `docs/specs/<feature-id>/`:
+
+| File | Purpose |
+|---|---|
+| `spec.json` | source of truth (schema: `skills/feature-spec/assets/schema/spec.schema.json`) |
+| `preview.html` | product preview fragment |
+| `visuals/*.html` | optional custom visuals |
+| `artifact.html` | generated, do not edit |
+
+Command line (also used by the agent):
+
+```bash
+node skills/feature-spec/scripts/hfa.mjs validate docs/specs/<id>
+node skills/feature-spec/scripts/hfa.mjs render   docs/specs/<id>
+node skills/feature-spec/scripts/hfa.mjs handoff  docs/specs/<id> --module M1
+```
+
+**Publishing.** When you ask, Claude publishes `artifact.html` with Claude Code's built-in
+Artifact tool or the claude-artifacts MCP tools, whichever the session has, and stores the URL in
+`spec.json`. Later updates go to the same URL. Attach that URL to a Linear issue if you like. The
+spec itself stays in your repository.
+
+**Review.** The `spec-reviewer` agent checks a spec against the code and your intent: invented
+requirements, silent scope growth, false coverage, wrong paths, a preview that does not match the app.
+
+**Superpowers.** If you use [Superpowers](https://github.com/obra/superpowers), brainstorming
+keeps leading the conversation; this plugin holds the result as the spec and artifact. The handoff
+file is the input for `superpowers:writing-plans`.
+
+## Contents
+
+| Path | Role |
+|---|---|
+| `skills/feature-spec/SKILL.md` | the skill (short; details load on demand from `references/`) |
+| `skills/feature-spec/assets/renderer/` | immutable template, CSS design tokens, vanilla JS runtime |
+| `skills/feature-spec/assets/schema/` | JSON Schema of the spec |
+| `skills/feature-spec/assets/examples/` | three complete specs from unrelated domains |
+| `skills/feature-spec/scripts/` | zero-dependency Node.js CLI and library |
+| `agents/spec-reviewer.md` | independent reviewer |
+| `hooks/` | activation hint, validate and re-render after edits |
+| `evals/` | activation and behaviour scenarios |
+| `tests/` | `node --test` suite |
+
+## Develop
+
+```bash
+npm test                 # unit and integration tests, no dependencies
+npm run examples         # render the examples
+claude plugin validate . # manifest check
+```
+
+Design decisions: [docs/design.md](docs/design.md). License: MIT.

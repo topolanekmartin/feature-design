@@ -1,0 +1,102 @@
+<style>
+  :host { all: initial; display: block; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: #1f2933; }
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 0; min-height: 420px; background: #f4f6f8; }
+  @media (max-width: 760px) { .app { grid-template-columns: 1fr; } }
+  .cal { padding: 18px; }
+  .cal h3 { margin: 0 0 10px; font-size: 15px; }
+  .grid { position: relative; background: #fff; border: 1px solid #dde3e8; border-radius: 8px; height: 330px; }
+  .hour { position: absolute; left: 0; right: 0; border-top: 1px solid #eef1f4; font-size: 11px; color: #7b8794; padding-left: 6px; }
+  .ev { position: absolute; left: 56px; right: 10px; border-radius: 6px; padding: 4px 8px; font-size: 12px; background: #e3ecfa; border-left: 4px solid #3f6fd8; }
+  .ev.mine { background: #e6f6ec; border-left-color: #2e9b5b; }
+  .ev.bad { background: #fde8e7; border-left-color: #d64545; }
+  .dlg { background: #fff; border-left: 1px solid #dde3e8; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .dlg h2 { margin: 0; font-size: 18px; }
+  label { display: grid; gap: 4px; font-size: 12px; color: #52606d; }
+  select, input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid #cbd2d9; border-radius: 6px; background: #fff; color: #1f2933; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .banner { border-radius: 8px; padding: 10px 12px; background: #fde8e7; color: #8a1c1c; font-size: 13px; }
+  .banner b { display: block; margin-bottom: 4px; }
+  .alt { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .alt button { font: inherit; font-size: 13px; border: 1px solid #d64545; background: #fff; color: #8a1c1c; border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .ok { color: #1f7a45; font-size: 13px; }
+  .checking { color: #7b8794; font-size: 13px; }
+  .save { margin-top: auto; font: inherit; font-weight: 600; padding: 10px; border: 0; border-radius: 6px; background: #3f6fd8; color: #fff; cursor: pointer; min-height: 44px; }
+  .save:disabled { background: #cbd2d9; cursor: not-allowed; }
+  .toast { background: #e6f6ec; color: #1f7a45; border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+</style>
+<div class="app">
+  <div class="cal">
+    <h3 id="cal-title">Orion · Monday 16 Dec</h3>
+    <div class="grid" id="grid"></div>
+  </div>
+  <form class="dlg" id="form">
+    <h2>Book a room</h2>
+    <label>Room
+      <select id="room"><option value="orion">Orion · 8 seats</option><option value="vega">Vega · 4 seats</option></select>
+    </label>
+    <div class="row">
+      <label>From <input id="from" type="time" value="10:30" step="900"></label>
+      <label>To <input id="to" type="time" value="11:30" step="900"></label>
+    </div>
+    <div id="status" aria-live="polite"></div>
+    <button class="save" id="save" type="submit">Save</button>
+  </form>
+</div>
+<script>
+  const DAY = { start: 8, end: 14 };
+  const bookings = {
+    orion: [ { t: 'Design sync', who: 'Ana Novak', from: '10:00', to: '11:00' }, { t: 'Private', who: null, from: '12:30', to: '13:00' } ],
+    vega: [ { t: 'Interview', who: 'Jan Dvořák', from: '09:00', to: '10:00' } ],
+  };
+  const $ = (id) => root.getElementById(id);
+  const min = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+  const hhmm = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  let timer;
+  function clashes(room, a, b) { return bookings[room].filter((x) => min(x.from) < b && a < min(x.to)); }
+  function free(room, a, len) {
+    const out = [];
+    for (let s = Math.ceil(a / 30) * 30; s + len <= DAY.end * 60 && out.length < 3; s += 30) if (!clashes(room, s, s + len).length) out.push(s);
+    return out;
+  }
+  function drawGrid(room, a, b, bad) {
+    const g = $('grid'), H = g.clientHeight || 330, span = (DAY.end - DAY.start) * 60;
+    const y = (m) => ((m - DAY.start * 60) / span) * H;
+    let html = '';
+    for (let h = DAY.start; h < DAY.end; h++) html += `<div class="hour" style="top:${y(h * 60)}px">${h}:00</div>`;
+    for (const x of bookings[room]) html += `<div class="ev" style="top:${y(min(x.from))}px;height:${y(min(x.to)) - y(min(x.from)) - 2}px">${x.t}${x.who ? ' · ' + x.who : ''}</div>`;
+    if (b > a) html += `<div class="ev ${bad ? 'bad' : 'mine'}" style="top:${y(a)}px;height:${y(b) - y(a) - 2}px;left:46%">New booking ${hhmm(a)}–${hhmm(b)}</div>`;
+    g.innerHTML = html;
+    $('cal-title').textContent = `${room === 'orion' ? 'Orion' : 'Vega'} · Monday 16 Dec`;
+  }
+  function check() {
+    const room = $('room').value, a = min($('from').value || '00:00'), b = min($('to').value || '00:00');
+    const st = $('status'), save = $('save');
+    save.disabled = true;
+    st.innerHTML = '<p class="checking">Checking availability…</p>';
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (b <= a) { st.innerHTML = '<p class="checking">End must be after start.</p>'; drawGrid(room, a, b, false); return; }
+      const c = clashes(room, a, b);
+      drawGrid(room, a, b, c.length > 0);
+      if (!c.length) { st.innerHTML = '<p class="ok">Room is free.</p>'; save.disabled = false; return; }
+      const alts = free(room, a, b - a);
+      st.innerHTML = `<div class="banner"><b>Clashes with ${c.length} booking${c.length > 1 ? 's' : ''}</b>${c.map((x) => `${x.who ? `${x.t} · ${x.who}` : 'Private meeting'} · ${x.from}–${x.to}`).join('<br>')}${alts.length ? `<div class="alt">${alts.map((s) => `<button type="button" data-s="${s}">${hhmm(s)}–${hhmm(s + b - a)}</button>`).join('')}</div>` : ''}</div>`;
+    }, 300);
+  }
+  $('status').addEventListener('click', (e) => {
+    const s = e.target.closest('button')?.dataset.s;
+    if (!s) return;
+    const a = min($('from').value), b = min($('to').value);
+    $('from').value = hhmm(+s); $('to').value = hhmm(+s + b - a); check();
+  });
+  for (const id of ['room', 'from', 'to']) $(id).addEventListener('input', check);
+  $('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const room = $('room').value;
+    bookings[room].push({ t: 'Your booking', who: 'You', from: $('from').value, to: $('to').value });
+    $('status').innerHTML = '<p class="toast">Booked. It is now in the calendar.</p>';
+    $('save').disabled = true;
+    drawGrid(room, 0, 0, false);
+  });
+  check();
+</script>

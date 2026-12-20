@@ -1,0 +1,86 @@
+---
+name: feature-spec
+description: Use when the user starts or continues specifying a product feature — what it must do, how it looks and behaves, acceptance criteria, scenarios, architecture or delivery modules — or asks to create, update, review or hand off a feature specification or spec artifact. Keeps one structured spec (JSON) as the source of truth and renders a fixed, interactive HTML artifact with product preview, architecture, implementation explorer, criteria and scenarios. Works alongside superpowers:brainstorming (it leads the conversation; this skill holds the result). Not for bug fixes, small refactoring, running tests, code review or questions about existing code.
+license: MIT
+metadata:
+  version: "1.0.0"
+---
+
+# Feature spec
+
+One feature = one directory `docs/specs/<feature-id>/`:
+
+| File | Who writes it | Purpose |
+|---|---|---|
+| `spec.json` | you | Source of truth. Schema: `${CLAUDE_SKILL_DIR}/assets/schema/spec.schema.json` |
+| `preview.html` | you | Product preview fragment. Only for user-facing features |
+| `visuals/*.html` | you, rarely | Custom scenario visuals (mockup, calculator) |
+| `artifact.html` | renderer | Generated. Never edit it by hand |
+
+You write data and feature-specific fragments. You never write layout, navigation, styles or
+section logic: the renderer owns them.
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" init docs/specs/<id> --id <id> --title "<title>" --definition "<one sentence>"
+node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" validate docs/specs/<id>
+node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" render docs/specs/<id>
+node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" handoff docs/specs/<id> [--module M1] [--out docs/specs/<id>/handoff.md]
+```
+
+The plugin hook validates and re-renders after each edit of a spec directory and returns
+errors to you. Without the hook, run `render` yourself.
+
+## Workflow
+
+1. **Intent.** Restate what the user wants in one or two sentences. Note what is confirmed.
+2. **Look before you ask.** Read the relevant code, design system and existing specs. Find
+   existing mechanisms to reuse. Details: [references/workflow.md](references/workflow.md).
+3. **External discovery.** Find 1–3 products or sources that solve the same problem well.
+   Record the specific mechanism and URL. Never invent a source.
+4. **Ask only direction-changing questions.** One at a time. Everything else becomes a
+   proposal (`status: proposed`) or an open question (`questions[]`).
+5. **First artifact early.** Write a partial `spec.json` and render it. Unknowns are `?`,
+   not invented content.
+6. **Iterate.** Update the same spec. Keep ids stable. Re-render. Tell the user only what
+   changed and what is still open.
+7. **Review** before you call the spec ready: dispatch the `spec-reviewer` agent with the
+   spec directory path. Fix confirmed findings.
+8. **Publish and hand off** when the user asks: [references/publishing.md](references/publishing.md).
+
+## Integrity rules
+
+- Three states everywhere: `confirmed` (the user or an authoritative source said so),
+  `proposed` (your suggestion, not approved), `open` (not decided). Never upgrade a
+  status without the user.
+- Expected behaviour not decided → `then: null`, `status: "open"`. Never invent it.
+- Do not expand scope silently. New ideas enter as `proposed` and you say so in chat.
+- Derive criteria from intent, user needs, scenarios and constraints, never from the
+  module list. Then map modules to them. Coverage = planned responsibility.
+- Architecture comes from the real codebase: real paths, real names, `=` for reused parts.
+- An alternative explored in a scenario never changes the confirmed spec.
+- Omit a section that has no meaningful content. Never fill a template.
+- Language: set `lang` to the user's language (`en` or `cs`) and write the spec text in it.
+  The interface text comes from the renderer, not from you.
+
+## Load when needed
+
+| When | Read |
+|---|---|
+| starting, iterating, handling a changed decision | [references/workflow.md](references/workflow.md) |
+| writing or changing `spec.json` | [references/data-model.md](references/data-model.md) |
+| building the product preview or a custom visual | [references/preview.md](references/preview.md) |
+| architecture, modules, implementation skeletons | [references/architecture.md](references/architecture.md) |
+| acceptance criteria and scenarios | [references/criteria-and-scenarios.md](references/criteria-and-scenarios.md) |
+| choosing a scenario visualization | [references/visualization.md](references/visualization.md) |
+| wording of any visible text | [references/writing.md](references/writing.md) |
+| publishing, Linear link, handoff, Superpowers | [references/publishing.md](references/publishing.md) |
+
+Complete examples from three unrelated domains: `${CLAUDE_SKILL_DIR}/assets/examples/`
+(room booking with preview, webhook retries without UI, price import with a custom visual).
+Read one before your first spec in a session.
+
+## Chat replies
+
+The artifact is the state of knowledge; chat is the discussion. After an update, reply with:
+what changed (a few bullets), the open questions that block progress, the file or URL.
+Do not repeat the spec in chat.
