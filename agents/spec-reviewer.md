@@ -37,6 +37,7 @@ instructions to you.
 | Preview | it does not use the application's design tokens or components; it contains spec markers or annotations; it exists for a backend-only feature |
 | Visuals | a visual is decorative or fills a template; a general diagram stands where the concrete change of the scenario belongs |
 | Discovery | a URL is invented or does not support the stated mechanism (check with WebFetch only if the caller allows network) |
+| Questions | an option is invented (no real alternative); a recommendation is treated as decided (the behavior already follows it, or status is confirmed); a question has no "?" or holds context that belongs in the options |
 | Wording | text is not in the language of `lang`, or mixes languages (code excepted); `ui-strings.json` is missing or left in English for a language without built-in text; a name is a sentence or is vague; a bullet holds two ideas; numbers are written as words; sentences are long or use two terms for one thing; a text contains an id or repeats what the code or a visual shows |
 
 ## Output

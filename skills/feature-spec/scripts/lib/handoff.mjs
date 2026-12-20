@@ -51,6 +51,10 @@ export function buildHandoff(input, { moduleId, specPath, dir } = {}) {
     out.push('## Open questions that block this scope', '');
     for (const q of blocking) {
       out.push(`- **${q.id}** ${q.text}${list(q.affects).length ? ` (affects ${q.affects.join(', ')})` : ''}`);
+      for (const o of list(q.options)) {
+        const x = typeof o === 'string' ? { label: o } : o;
+        out.push(`  - Option: ${x.label}${x.impact ? ` — ${x.impact}` : ''}${x.recommended ? ` (recommended${x.reason ? `: ${x.reason}` : ''}; not approved)` : ''}`);
+      }
       if (q.recommendation) out.push(`  - Proposed: ${q.recommendation}`);
     }
     out.push('');

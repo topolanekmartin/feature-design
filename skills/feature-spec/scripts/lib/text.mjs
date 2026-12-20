@@ -85,6 +85,15 @@ export function checkText(spec, legacy = []) {
     const lost = (c.value?.match(/\d+(?:[.,:]\d+)*/g) || []).find((v) => !all.includes(v));
     if (lost) warnings.push(`criterion ${c.id}: value "${c.value}" is not in the definition; the definition must be complete on its own`);
   }
+  for (const q of list(spec.questions)) {
+    if (!/\?\s*$/.test(q.text)) warnings.push(`question ${q.id}: ask a question; end it with "?"`);
+    else if (words(q.text) > TEXT_LIMITS.sentenceWords) warnings.push(`question ${q.id}: ${words(q.text)} words; prefer one short question. Move the context to the options`);
+    for (const o of list(q.options)) {
+      if (typeof o === 'string') continue;
+      if (words(o.label) > TEXT_LIMITS.nameWords) warnings.push(`question ${q.id}: option "${o.label}" has ${words(o.label)} words; prefer 2–5. Move the rest to "impact"`);
+      sentences(`question ${q.id}.option "${o.label}"`, [o.impact, o.reason].filter(Boolean).flatMap((t) => t.split(/(?<=[.!?])\s+(?=\p{Lu})/u)));
+    }
+  }
   for (const s of list(spec.scenarios)) {
     if (skip.has(s.id)) continue;
     name(`scenario ${s.id}`, s.title, seenS);

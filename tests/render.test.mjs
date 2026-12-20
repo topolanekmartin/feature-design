@@ -101,3 +101,24 @@ test('a malformed lang is a validation error', () => {
   writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), lang: 'English' }));
   assert.equal(renderSpec(dir).html, null);
 });
+
+test('question options: one recommendation at most, reason only with it', () => {
+  const dir = tempExample('rezervace-mistnosti', (s) => {
+    s.questions[0].options = [{ label: 'A', recommended: true }, { label: 'B', recommended: true }, { label: 'C', reason: 'x.' }];
+  });
+  const r = renderSpec(dir);
+  assert.equal(r.html, null);
+  assert.ok(r.errors.some((e) => /more than one option is recommended/.test(e)));
+});
+
+test('question warnings: no "?", single option, old recommendation', () => {
+  const dir = tempExample('room-booking-conflicts', (s) => {
+    s.questions[1].text = 'Clash check timing';
+    s.questions[1].options = ['On Save'];
+    s.questions[2].recommendation = 'Book free weeks only.';
+  });
+  const w = renderSpec(dir).warnings.join('\n');
+  assert.match(w, /Q-2: ask a question/);
+  assert.match(w, /Q-2: a single option is not a choice/);
+  assert.match(w, /Q-3: free-text "recommendation"/);
+});

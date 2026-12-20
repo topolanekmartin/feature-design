@@ -83,8 +83,21 @@ decides, write the chosen `expected`, set `status`, remove the alternatives and 
 
 ## Questions
 
-`questions[]` holds every undecided point: `text` (one short question), `affects` (ids),
-`options`, and your `recommendation`. The renderer shows each question where it applies.
+`questions[]` holds every undecided point: `text` (one short question that ends with "?"),
+`affects` (ids) and optional `options`. The renderer shows each question in the detail of the items
+it affects, under "To decide", apart from the behavior.
+
+- Add options only when there are real alternatives. Never invent them to fill the artifact. A
+  question without options is fine.
+- Option: `label` (2–5 words), optional `impact` (the main consequence, 1–2 short sentences).
+- Your advice: `recommended: true` and a one-sentence `reason` on at most one option. It is advice,
+  not a decision: keep the question open until the user decides. Then write the behavior, set
+  `status`, remove the question.
+- Plain strings still work as options. `recommendation` (free text) is the old format.
+
+A criterion detail shows, in this order: the behavior (headed "Proposed behavior" when not
+confirmed), "To decide" only when a question affects it, then the collapsed "Context" (modules,
+scenarios, components, source). Write nothing about absent questions.
 
 ## Old format
 

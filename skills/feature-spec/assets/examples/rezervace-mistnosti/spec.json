@@ -16,23 +16,55 @@
       "id": "M1",
       "name": "API kontroly kolizí",
       "summary": "Server najde kolize pro požadovaný čas.",
-      "nodes": ["conflicts-endpoint", "booking-repo", "booking-service"],
-      "criteria": ["AC-1", "AC-3", "AC-5"]
+      "nodes": [
+        "conflicts-endpoint",
+        "booking-repo",
+        "booking-service"
+      ],
+      "criteria": [
+        "AC-1",
+        "AC-3",
+        "AC-5"
+      ]
     },
     {
       "id": "M2",
       "name": "Varování v dialogu",
       "summary": "Dialog ukazuje kolize a volné alternativy už během psaní.",
-      "nodes": ["booking-dialog", "use-conflicts", "conflict-banner"],
-      "edges": ["e-dialog-api"],
-      "criteria": ["AC-1", "AC-2", "AC-4"]
+      "nodes": [
+        "booking-dialog",
+        "use-conflicts",
+        "conflict-banner"
+      ],
+      "edges": [
+        "e-dialog-api"
+      ],
+      "criteria": [
+        "AC-1",
+        "AC-2",
+        "AC-4"
+      ]
     }
   ],
   "architecture": {
     "clusters": [
-      { "id": "web", "name": "Webová aplikace", "kind": "frontend", "path": "apps/web" },
-      { "id": "api", "name": "API rezervací", "kind": "backend", "path": "services/bookings" },
-      { "id": "data", "name": "Úložiště", "kind": "data" }
+      {
+        "id": "web",
+        "name": "Webová aplikace",
+        "kind": "frontend",
+        "path": "apps/web"
+      },
+      {
+        "id": "api",
+        "name": "API rezervací",
+        "kind": "backend",
+        "path": "services/bookings"
+      },
+      {
+        "id": "data",
+        "name": "Úložiště",
+        "kind": "data"
+      }
     ],
     "nodes": [
       {
@@ -59,7 +91,9 @@
           "lang": "ts",
           "code": "export function useConflicts(roomId: RoomId, slot: Slot): ConflictState {\n  const debounced = useDebounced(slot, 300);\n  const { data, isFetching } = useQuery({\n    queryKey: ['conflicts', roomId, debounced],\n    queryFn: () => fetchConflicts(roomId, debounced),\n  });\n  return toConflictState(data, isFetching || debounced !== slot);\n}"
         },
-        "questions": ["Q-2"]
+        "questions": [
+          "Q-2"
+        ]
       },
       {
         "id": "conflict-banner",
@@ -73,14 +107,24 @@
           "code": "export function ConflictBanner({ conflicts, alternatives, onPick }: ConflictBannerProps) {\n  const first = conflicts[0];\n  return (\n    <Alert>\n      <p>{formatSlot(first)} · {first.ownerName}</p>\n      {alternatives.slice(0, 3).map((slot) => (\n        <Button key={slot.start.toISOString()} onClick={() => onPick(slot)}>\n          {formatSlot(slot)}\n        </Button>\n      ))}\n    </Alert>\n  );\n}"
         }
       },
-      { "id": "slot-picker", "name": "SlotPicker", "cluster": "web", "change": "reused", "path": "apps/web/src/ui/SlotPicker.tsx" },
+      {
+        "id": "slot-picker",
+        "name": "SlotPicker",
+        "cluster": "web",
+        "change": "reused",
+        "path": "apps/web/src/ui/SlotPicker.tsx"
+      },
       {
         "id": "conflicts-endpoint",
         "name": "GET /rooms/:id/conflicts",
         "cluster": "api",
         "change": "new",
         "path": "services/bookings/src/routes/conflicts.ts",
-        "contracts": ["GET /rooms/{roomId}/conflicts?start=ISO&end=ISO", "200 ConflictResult", "400 konec není po začátku"],
+        "contracts": [
+          "GET /rooms/{roomId}/conflicts?start=ISO&end=ISO",
+          "200 ConflictResult",
+          "400 konec není po začátku"
+        ],
         "impl": {
           "lang": "ts",
           "code": "router.get('/rooms/:roomId/conflicts', async (req, res) => {\n  const slot = parseSlot(req.query);\n  const result = await bookingService.findConflicts(req.params.roomId, slot);\n  res.json(result);\n});"
@@ -112,16 +156,58 @@
           "before": "export class BookingRepository {\n  insert(input: NewBooking): Promise<Booking> {\n    return this.db.insert('bookings', input);\n  }\n}"
         }
       },
-      { "id": "bookings-table", "name": "tabulka bookings", "cluster": "data", "change": "reused" }
+      {
+        "id": "bookings-table",
+        "name": "tabulka bookings",
+        "cluster": "data",
+        "change": "reused"
+      }
     ],
     "edges": [
-      { "id": "e-dialog-hook", "from": "booking-dialog", "to": "use-conflicts", "change": "new" },
-      { "id": "e-dialog-banner", "from": "booking-dialog", "to": "conflict-banner", "change": "new" },
-      { "id": "e-dialog-picker", "from": "booking-dialog", "to": "slot-picker", "change": "reused" },
-      { "id": "e-dialog-api", "from": "use-conflicts", "to": "conflicts-endpoint", "label": "GET conflicts", "change": "new" },
-      { "id": "e-api-svc", "from": "conflicts-endpoint", "to": "booking-service", "change": "new" },
-      { "id": "e-svc-repo", "from": "booking-service", "to": "booking-repo", "label": "overlapping()", "change": "modified" },
-      { "id": "e-repo-table", "from": "booking-repo", "to": "bookings-table", "change": "reused" }
+      {
+        "id": "e-dialog-hook",
+        "from": "booking-dialog",
+        "to": "use-conflicts",
+        "change": "new"
+      },
+      {
+        "id": "e-dialog-banner",
+        "from": "booking-dialog",
+        "to": "conflict-banner",
+        "change": "new"
+      },
+      {
+        "id": "e-dialog-picker",
+        "from": "booking-dialog",
+        "to": "slot-picker",
+        "change": "reused"
+      },
+      {
+        "id": "e-dialog-api",
+        "from": "use-conflicts",
+        "to": "conflicts-endpoint",
+        "label": "GET conflicts",
+        "change": "new"
+      },
+      {
+        "id": "e-api-svc",
+        "from": "conflicts-endpoint",
+        "to": "booking-service",
+        "change": "new"
+      },
+      {
+        "id": "e-svc-repo",
+        "from": "booking-service",
+        "to": "booking-repo",
+        "label": "overlapping()",
+        "change": "modified"
+      },
+      {
+        "id": "e-repo-table",
+        "from": "booking-repo",
+        "to": "bookings-table",
+        "change": "reused"
+      }
     ]
   },
   "symbols": [
@@ -152,7 +238,13 @@
       "lang": "ts",
       "code": "function fetchConflicts(roomId: RoomId, { start, end }: Slot): Promise<ConflictResult> {\n  return http.get(ROOM_CONFLICTS_PATH, { params: { roomId }, query: { start, end } });\n}"
     },
-    { "id": "sym-conflicts-path", "name": "ROOM_CONFLICTS_PATH", "kind": "operation", "status": "proposed", "node": "conflicts-endpoint" },
+    {
+      "id": "sym-conflicts-path",
+      "name": "ROOM_CONFLICTS_PATH",
+      "kind": "operation",
+      "status": "proposed",
+      "node": "conflicts-endpoint"
+    },
     {
       "id": "sym-banner-props",
       "name": "ConflictBannerProps",
@@ -171,8 +263,20 @@
       "lang": "ts",
       "code": "type ConflictResult = {\n  conflicts: Booking[];\n  alternatives: Slot[];\n};"
     },
-    { "id": "sym-booking-service", "name": "bookingService", "kind": "service", "status": "modified", "node": "booking-service" },
-    { "id": "sym-repo", "name": "repo", "kind": "service", "status": "modified", "node": "booking-repo" },
+    {
+      "id": "sym-booking-service",
+      "name": "bookingService",
+      "kind": "service",
+      "status": "modified",
+      "node": "booking-service"
+    },
+    {
+      "id": "sym-repo",
+      "name": "repo",
+      "kind": "service",
+      "status": "modified",
+      "node": "booking-repo"
+    },
     {
       "id": "sym-parse-slot",
       "name": "parseSlot",
@@ -190,7 +294,9 @@
       "path": "services/bookings/src/BookingService.ts",
       "lang": "ts",
       "code": "async freeSlotsNear(roomId: RoomId, slot: Slot, limit: number): Promise<Slot[]> {\n  const booked = await this.repo.bookingsOfDay(roomId, slot.start);\n  return gapsBetween(booked)\n    .filter((gap) => duration(gap) >= duration(slot))\n    .map((gap) => fitNearest(gap, slot))\n    .sort(byDistanceFrom(slot))\n    .slice(0, limit);\n}",
-      "questions": ["Q-1"]
+      "questions": [
+        "Q-1"
+      ]
     },
     {
       "id": "sym-overlapping",
@@ -224,60 +330,99 @@
     {
       "id": "AC-1",
       "name": "Kolize před uložením",
-      "definition": ["Dialog ukáže kolizi ještě před uložením.", "Kolizi způsobí překryv s aktivní rezervací stejné místnosti."],
+      "definition": [
+        "Dialog ukáže kolizi ještě před uložením.",
+        "Kolizi způsobí překryv s aktivní rezervací stejné místnosti."
+      ],
       "status": "confirmed",
       "source": "uživatel",
-      "nodes": ["conflicts-endpoint", "booking-repo", "booking-dialog", "conflict-banner"]
+      "nodes": [
+        "conflicts-endpoint",
+        "booking-repo",
+        "booking-dialog",
+        "conflict-banner"
+      ]
     },
     {
       "id": "AC-2",
       "name": "Údaje o kolizi",
-      "definition": ["Kolize uvádí organizátora schůzky.", "Kolize uvádí čas schůzky.", "U soukromé schůzky se tyto údaje neukážou."],
+      "definition": [
+        "Kolize uvádí organizátora schůzky.",
+        "Kolize uvádí čas schůzky.",
+        "U soukromé schůzky se tyto údaje neukážou."
+      ],
       "status": "confirmed",
       "source": "uživatel",
-      "nodes": ["conflict-banner"]
+      "nodes": [
+        "conflict-banner"
+      ]
     },
     {
       "id": "AC-3",
       "name": "Odmítnutí na serveru",
       "value": "409",
-      "definition": ["Server odmítne kolizní rezervaci s kódem 409.", "Platí to i tehdy, když dva lidé ukládají současně."],
+      "definition": [
+        "Server odmítne kolizní rezervaci s kódem 409.",
+        "Platí to i tehdy, když dva lidé ukládají současně."
+      ],
       "status": "confirmed",
       "source": "omezení: integrita dat",
-      "nodes": ["booking-service", "booking-repo"]
+      "nodes": [
+        "booking-service",
+        "booking-repo"
+      ]
     },
     {
       "id": "AC-4",
       "name": "Volné alternativy",
       "value": "max. 3",
-      "definition": ["Dialog nabídne nejvýš 3 volné časy.", "Časy jsou blízko požadovaného času."],
+      "definition": [
+        "Dialog nabídne nejvýš 3 volné časy.",
+        "Časy jsou blízko požadovaného času."
+      ],
       "status": "proposed",
       "source": "produktový návrh",
-      "nodes": ["conflict-banner", "booking-service"]
+      "nodes": [
+        "conflict-banner",
+        "booking-service"
+      ]
     },
     {
       "id": "AC-5",
       "name": "Zrušené rezervace",
-      "definition": ["Zrušená rezervace nikdy nezpůsobí kolizi."],
+      "definition": [
+        "Zrušená rezervace nikdy nezpůsobí kolizi."
+      ],
       "status": "confirmed",
       "source": "uživatel",
-      "nodes": ["booking-repo"]
+      "nodes": [
+        "booking-repo"
+      ]
     },
     {
       "id": "AC-6",
       "name": "Opakovaná rezervace",
-      "definition": ["Opakovaná rezervace nahlásí každý kolizní výskyt."],
+      "definition": [
+        "Opakovaná rezervace nahlásí každý kolizní výskyt."
+      ],
       "status": "open",
       "source": "uživatel",
-      "nodes": ["booking-service"]
+      "nodes": [
+        "booking-service"
+      ]
     },
     {
       "id": "AC-7",
       "name": "Výjimka pro správce",
-      "definition": ["Správce může rezervovat i přes kolizi.", "Organizátor druhé schůzky dostane zprávu."],
+      "definition": [
+        "Správce může rezervovat i přes kolizi.",
+        "Organizátor druhé schůzky dostane zprávu."
+      ],
       "status": "confirmed",
       "source": "tým správy budovy",
-      "nodes": ["booking-service"]
+      "nodes": [
+        "booking-service"
+      ]
     }
   ],
   "scenarios": [
@@ -286,20 +431,57 @@
       "title": "Částečný překryv",
       "kind": "normal",
       "status": "confirmed",
-      "criteria": ["AC-1", "AC-2"],
-      "preconditions": ["Místnost Orion je obsazená 10:00–11:00.", "Schůzka je „Design sync“, organizuje ji Anna Nováková."],
-      "steps": ["Petr zadá pro Orion 10:30–11:30."],
-      "actual": ["Dialog kolizi neukáže.", "Petr může rezervaci uložit."],
-      "expected": ["Ukáže se pruh „Design sync · Anna Nováková · 10:00–11:00“.", "Tlačítko Uložit je neaktivní."],
+      "criteria": [
+        "AC-1",
+        "AC-2"
+      ],
+      "preconditions": [
+        "Místnost Orion je obsazená 10:00–11:00.",
+        "Schůzka je „Design sync“, organizuje ji Anna Nováková."
+      ],
+      "steps": [
+        "Petr zadá pro Orion 10:30–11:30."
+      ],
+      "actual": [
+        "Dialog kolizi neukáže.",
+        "Petr může rezervaci uložit."
+      ],
+      "expected": [
+        "Ukáže se pruh „Design sync · Anna Nováková · 10:00–11:00“.",
+        "Tlačítko Uložit je neaktivní."
+      ],
       "visual": {
         "kind": "timeline",
         "start": "09:00",
         "end": "13:00",
         "lanes": [
-          { "label": "Orion dnes", "items": [{ "label": "Design sync", "from": "10:00", "to": "11:00", "tone": "base" }] },
+          {
+            "label": "Orion dnes",
+            "items": [
+              {
+                "label": "Design sync",
+                "from": "10:00",
+                "to": "11:00",
+                "tone": "base"
+              }
+            ]
+          },
           {
             "label": "Požadováno",
-            "items": [{ "label": "Petr", "from": "10:30", "to": "11:00", "tone": "conflict" }, { "label": "Petr", "from": "11:00", "to": "11:30", "tone": "new" }]
+            "items": [
+              {
+                "label": "Petr",
+                "from": "10:30",
+                "to": "11:00",
+                "tone": "conflict"
+              },
+              {
+                "label": "Petr",
+                "from": "11:00",
+                "to": "11:30",
+                "tone": "new"
+              }
+            ]
           }
         ],
         "caption": "Koliduje jen překrývající se půlhodina."
@@ -310,17 +492,45 @@
       "title": "Schůzky těsně za sebou",
       "kind": "edge",
       "status": "confirmed",
-      "criteria": ["AC-1"],
-      "preconditions": ["Orion je obsazený 10:00–11:00."],
-      "steps": ["Petr zadá 11:00–12:00."],
-      "expected": ["Pruh s kolizí se neukáže.", "Tlačítko Uložit je aktivní."],
+      "criteria": [
+        "AC-1"
+      ],
+      "preconditions": [
+        "Orion je obsazený 10:00–11:00."
+      ],
+      "steps": [
+        "Petr zadá 11:00–12:00."
+      ],
+      "expected": [
+        "Pruh s kolizí se neukáže.",
+        "Tlačítko Uložit je aktivní."
+      ],
       "visual": {
         "kind": "timeline",
         "start": "09:00",
         "end": "13:00",
         "lanes": [
-          { "label": "Orion dnes", "items": [{ "label": "Design sync", "from": "10:00", "to": "11:00" }] },
-          { "label": "Požadováno", "items": [{ "label": "Petr", "from": "11:00", "to": "12:00", "tone": "new" }] }
+          {
+            "label": "Orion dnes",
+            "items": [
+              {
+                "label": "Design sync",
+                "from": "10:00",
+                "to": "11:00"
+              }
+            ]
+          },
+          {
+            "label": "Požadováno",
+            "items": [
+              {
+                "label": "Petr",
+                "from": "11:00",
+                "to": "12:00",
+                "tone": "new"
+              }
+            ]
+          }
         ],
         "caption": "Konec v 11:00 a začátek v 11:00 se dotýkají, ale nepřekrývají."
       }
@@ -330,19 +540,57 @@
       "title": "Dvě uložení současně",
       "kind": "failure",
       "status": "confirmed",
-      "criteria": ["AC-3"],
-      "preconditions": ["Orion je volný 14:00–15:00.", "Petr a Jana mají otevřený dialog."],
-      "steps": ["Petr a Jana stisknou Uložit do 1 sekundy."],
-      "expected": ["První uložení uspěje.", "Druhé uložení dostane 409.", "Dialog ukáže druhému novou kolizi."],
+      "criteria": [
+        "AC-3"
+      ],
+      "preconditions": [
+        "Orion je volný 14:00–15:00.",
+        "Petr a Jana mají otevřený dialog."
+      ],
+      "steps": [
+        "Petr a Jana stisknou Uložit do 1 sekundy."
+      ],
+      "expected": [
+        "První uložení uspěje.",
+        "Druhé uložení dostane 409.",
+        "Dialog ukáže druhému novou kolizi."
+      ],
       "visual": {
         "kind": "sequence",
-        "actors": ["Petr", "Jana", "API rezervací", "DB"],
+        "actors": [
+          "Petr",
+          "Jana",
+          "API rezervací",
+          "DB"
+        ],
         "messages": [
-          { "from": "Petr", "to": "API rezervací", "label": "POST 14:00–15:00" },
-          { "from": "Jana", "to": "API rezervací", "label": "POST 14:00–15:00" },
-          { "from": "API rezervací", "to": "DB", "label": "insert (exclusion constraint)" },
-          { "from": "API rezervací", "to": "Petr", "label": "201 Created", "tone": "new" },
-          { "from": "API rezervací", "to": "Jana", "label": "409 Conflict", "tone": "conflict" }
+          {
+            "from": "Petr",
+            "to": "API rezervací",
+            "label": "POST 14:00–15:00"
+          },
+          {
+            "from": "Jana",
+            "to": "API rezervací",
+            "label": "POST 14:00–15:00"
+          },
+          {
+            "from": "API rezervací",
+            "to": "DB",
+            "label": "insert (exclusion constraint)"
+          },
+          {
+            "from": "API rezervací",
+            "to": "Petr",
+            "label": "201 Created",
+            "tone": "new"
+          },
+          {
+            "from": "API rezervací",
+            "to": "Jana",
+            "label": "409 Conflict",
+            "tone": "conflict"
+          }
         ]
       }
     },
@@ -351,18 +599,57 @@
       "title": "Nabídka volného času",
       "kind": "normal",
       "status": "proposed",
-      "criteria": ["AC-4"],
-      "preconditions": ["Orion je obsazený 10:00–11:00.", "Orion je volný 11:00–13:00."],
-      "steps": ["Petr zadá 10:30–11:30."],
-      "expected": ["Pruh nabídne 11:00–12:00 a 11:30–12:30.", "Jedno kliknutí čas použije."],
+      "criteria": [
+        "AC-4"
+      ],
+      "preconditions": [
+        "Orion je obsazený 10:00–11:00.",
+        "Orion je volný 11:00–13:00."
+      ],
+      "steps": [
+        "Petr zadá 10:30–11:30."
+      ],
+      "expected": [
+        "Pruh nabídne 11:00–12:00 a 11:30–12:30.",
+        "Jedno kliknutí čas použije."
+      ],
       "visual": {
         "kind": "timeline",
         "start": "09:00",
         "end": "13:00",
         "lanes": [
-          { "label": "Orion dnes", "items": [{ "label": "Design sync", "from": "10:00", "to": "11:00" }] },
-          { "label": "Návrh", "items": [{ "label": "11:00", "from": "11:00", "to": "12:00", "tone": "new" }] },
-          { "label": "Návrh", "items": [{ "label": "11:30", "from": "11:30", "to": "12:30", "tone": "new" }] }
+          {
+            "label": "Orion dnes",
+            "items": [
+              {
+                "label": "Design sync",
+                "from": "10:00",
+                "to": "11:00"
+              }
+            ]
+          },
+          {
+            "label": "Návrh",
+            "items": [
+              {
+                "label": "11:00",
+                "from": "11:00",
+                "to": "12:00",
+                "tone": "new"
+              }
+            ]
+          },
+          {
+            "label": "Návrh",
+            "items": [
+              {
+                "label": "11:30",
+                "from": "11:30",
+                "to": "12:30",
+                "tone": "new"
+              }
+            ]
+          }
         ]
       }
     },
@@ -371,9 +658,17 @@
       "title": "Kolize v jednom týdnu",
       "kind": "edge",
       "status": "open",
-      "criteria": ["AC-6"],
-      "preconditions": ["Petr rezervuje Orion každé pondělí v 9:00.", "Rezervace platí na 4 týdny.", "Ve 3. týdnu je „Porada vedení“."],
-      "steps": ["Petr stiskne Uložit."],
+      "criteria": [
+        "AC-6"
+      ],
+      "preconditions": [
+        "Petr rezervuje Orion každé pondělí v 9:00.",
+        "Rezervace platí na 4 týdny.",
+        "Ve 3. týdnu je „Porada vedení“."
+      ],
+      "steps": [
+        "Petr stiskne Uložit."
+      ],
       "expected": null,
       "visual": {
         "kind": "timeline",
@@ -383,18 +678,52 @@
           {
             "label": "Pondělí 9:00",
             "items": [
-              { "label": "T1", "from": 1, "to": 1.9, "tone": "new" },
-              { "label": "T2", "from": 2, "to": 2.9, "tone": "new" },
-              { "label": "T3", "from": 3, "to": 3.9, "tone": "conflict" },
-              { "label": "T4", "from": 4, "to": 4.9, "tone": "new" }
+              {
+                "label": "T1",
+                "from": 1,
+                "to": 1.9,
+                "tone": "new"
+              },
+              {
+                "label": "T2",
+                "from": 2,
+                "to": 2.9,
+                "tone": "new"
+              },
+              {
+                "label": "T3",
+                "from": 3,
+                "to": 3.9,
+                "tone": "conflict"
+              },
+              {
+                "label": "T4",
+                "from": 4,
+                "to": 4.9,
+                "tone": "new"
+              }
             ]
           }
         ],
         "caption": "Týdny 1 až 4."
       },
       "alternatives": [
-        { "id": "skip", "label": "Rezervovat jen volné týdny", "expected": ["Týdny 1, 2 a 4 jsou rezervované.", "Týden 3 je uvedený jako vynechaný."] },
-        { "id": "block", "label": "Zablokovat celou sérii", "expected": ["Nic se nerezervuje.", "Petr musí nejdřív změnit 3. týden."] }
+        {
+          "id": "skip",
+          "label": "Rezervovat jen volné týdny",
+          "expected": [
+            "Týdny 1, 2 a 4 jsou rezervované.",
+            "Týden 3 je uvedený jako vynechaný."
+          ]
+        },
+        {
+          "id": "block",
+          "label": "Zablokovat celou sérii",
+          "expected": [
+            "Nic se nerezervuje.",
+            "Petr musí nejdřív změnit 3. týden."
+          ]
+        }
       ]
     },
     {
@@ -402,39 +731,82 @@
       "title": "Zrušená schůzka",
       "kind": "edge",
       "status": "confirmed",
-      "criteria": ["AC-5"],
-      "preconditions": ["Orion měl „1:1“ 15:00–15:30.", "Schůzka „1:1“ je zrušená."],
-      "steps": ["Jana zadá 15:00–15:30."],
-      "expected": ["Pruh s kolizí se neukáže.", "Tlačítko Uložit je aktivní."]
+      "criteria": [
+        "AC-5"
+      ],
+      "preconditions": [
+        "Orion měl „1:1“ 15:00–15:30.",
+        "Schůzka „1:1“ je zrušená."
+      ],
+      "steps": [
+        "Jana zadá 15:00–15:30."
+      ],
+      "expected": [
+        "Pruh s kolizí se neukáže.",
+        "Tlačítko Uložit je aktivní."
+      ]
     }
   ],
   "questions": [
     {
       "id": "Q-1",
-      "text": "Mají návrhy obsahovat i jiné místnosti stejné velikosti?",
-      "affects": ["AC-4", "S-4"],
-      "options": ["Jen stejná místnost", "Stejné patro, stejná kapacita"],
-      "recommendation": "Ve v1 jen stejná místnost; pruh zůstane krátký."
+      "text": "Které místnosti nabídnout?",
+      "affects": [
+        "AC-4",
+        "S-4"
+      ],
+      "options": [
+        {
+          "label": "Jen stejná místnost",
+          "impact": "Jednodušší dialog. Méně možností.",
+          "recommended": true,
+          "reason": "Ve v1 zůstane pruh krátký."
+        },
+        {
+          "label": "I jiné místnosti",
+          "impact": "Stejné patro a kapacita. Více možností."
+        }
+      ]
     },
-    { "id": "Q-2", "text": "Kontrolujeme kolize během psaní, nebo až při uložení?", "affects": ["use-conflicts"], "options": ["Během psaní (se zpožděním)", "Při uložení"] },
+    {
+      "id": "Q-2",
+      "text": "Kontrolujeme kolize během psaní, nebo až při uložení?",
+      "affects": [
+        "use-conflicts"
+      ],
+      "options": [
+        "Během psaní (se zpožděním)",
+        "Při uložení"
+      ]
+    },
     {
       "id": "Q-3",
       "text": "Co se stane, když koliduje jeden výskyt opakované rezervace?",
-      "affects": ["AC-6", "S-5"],
-      "options": ["Rezervovat jen volné týdny", "Zablokovat celou sérii"]
+      "affects": [
+        "AC-6",
+        "S-5"
+      ],
+      "options": [
+        "Rezervovat jen volné týdny",
+        "Zablokovat celou sérii"
+      ]
     }
   ],
   "discovery": [
     {
       "name": "Google Kalendář",
       "mechanism": "„Najít čas“ ukazuje obsazené bloky všech účastníků na jedné společné časové ose.",
-      "modules": ["M2"],
+      "modules": [
+        "M2"
+      ],
       "url": "https://support.google.com/calendar/answer/37161"
     },
     {
       "name": "PostgreSQL exclusion constraints",
       "mechanism": "EXCLUDE USING gist s tstzrange && zajistí, že souběžné překrývající se vložení selže přímo v databázi.",
-      "modules": ["M1"],
+      "modules": [
+        "M1"
+      ],
       "url": "https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT"
     }
   ],

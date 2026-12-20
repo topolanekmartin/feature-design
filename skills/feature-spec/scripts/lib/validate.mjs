@@ -93,6 +93,14 @@ export function validateSpec(input, opts = {}) {
   }
   for (const q of list(spec.questions)) {
     for (const id of list(q.affects)) if (!anyId.has(id)) errors.push(`question ${q.id}.affects: unknown id "${id}"`);
+    const options = list(q.options).map((o) => (typeof o === 'string' ? { label: o } : o));
+    if (options.filter((o) => o.recommended).length > 1) errors.push(`question ${q.id}: more than one option is recommended`);
+    options.forEach((o) => { if (o.reason && !o.recommended) warnings.push(`question ${q.id}: option "${o.label}" has a reason but is not recommended`); });
+    if (options.length === 1) warnings.push(`question ${q.id}: a single option is not a choice; ask without options or add the real alternatives`);
+    const labels = options.map((o) => o.label.trim().toLowerCase());
+    if (new Set(labels).size !== labels.length) warnings.push(`question ${q.id}: two options have the same label`);
+    if (q.recommendation && options.some((o) => o.recommended)) warnings.push(`question ${q.id}: "recommendation" repeats the recommended option; remove it`);
+    else if (q.recommendation && options.length) warnings.push(`question ${q.id}: free-text "recommendation"; mark the option with "recommended" and "reason"`);
   }
   for (const d of list(spec.discovery)) {
     ref(d.modules, sets.modules, `discovery "${d.name}".modules`, 'module');

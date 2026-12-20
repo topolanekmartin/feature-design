@@ -5,6 +5,11 @@
 - Any language: `lang` takes a BCP 47 tag. Interface text is built in for en and cs; other languages
   use a translated `ui-strings.json` (`hfa.mjs strings <dir>` creates it). Without it the interface is
   English and `render` warns. `init --lang` sets the language.
+- Criterion detail: behavior ("Proposed behavior" when not confirmed), then "To decide" with the
+  questions, then a collapsed "Context" (modules, scenarios, components, source).
+- Question options can be objects: `label`, `impact`, `recommended`, `reason`. Each option is a card;
+  the recommended one says "Recommended". Cards have no action: viewing never approves. Plain string
+  options and `recommendation` still work; the validator suggests the new form.
 
 ## 1.3.0 — 2026-12-20
 

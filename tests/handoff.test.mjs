@@ -37,3 +37,9 @@ test('handoff is deterministic', () => {
   const s = loadExample('webhook-retries');
   assert.equal(buildHandoff(s), buildHandoff(s));
 });
+
+test('handoff lists options and marks the recommendation as not approved', () => {
+  const md = buildHandoff(loadExample('room-booking-conflicts'), { specPath: 'x' });
+  assert.match(md, /Option: Same room only — Simpler dialog\. Fewer choices\. \(recommended: The banner stays short in v1\.; not approved\)/);
+  assert.match(md, /Option: Other rooms too — Same floor and capacity\. More choices\./);
+});

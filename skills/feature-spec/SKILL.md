@@ -40,7 +40,8 @@ errors to you. Without the hook, run `render` yourself.
 3. **External discovery.** Find 1–3 products or sources that solve the same problem well.
    Record the specific mechanism and URL. Never invent a source.
 4. **Ask only direction-changing questions.** One at a time. Everything else becomes a
-   proposal (`status: proposed`) or an open question (`questions[]`).
+   proposal (`status: proposed`) or an open question (`questions[]`). Options only when they are
+   real; mark your pick `recommended` with a short `reason`. A recommendation is never approval.
 5. **First artifact early.** Write a partial `spec.json` and render it. Unknowns are `?`,
    not invented content.
 6. **Iterate.** Update the same spec. Keep ids stable. Re-render. Tell the user only what

@@ -42,7 +42,17 @@
   const questionsFor = (id) => (derived.questionsByTarget[id] || []).map((q) => questions.get(q)).filter(Boolean);
   const isOpen = (s) => unresolved.has(s.id);
   const points = (items) => `<ul class="points">${arr(items).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
-  const question = (q, withOptions = true) => `<div class="question"><p>? ${esc(q.text)}</p>${withOptions && q.options?.length ? points(q.options) : ''}${q.recommendation ? `<p class="muted">${esc(tr('recommendation'))}: ${esc(q.recommendation)}</p>` : ''}</div>`;
+  // Options are shown, never chosen here: a card has no action, so viewing
+  // never approves anything. "Recommended" is the agent's advice only.
+  const optionOf = (o) => (typeof o === 'string' ? { label: o } : o);
+  const question = (q, withOptions = true) => {
+    const options = arr(q.options).map(optionOf), rec = options.find((o) => o.recommended);
+    const cards = withOptions ? options.map((o) => `<div class="option${o.recommended ? ' rec' : ''}"><p class="opt-head"><span>${esc(o.label)}</span>${o.recommended ? `<span class="opt-rec">${esc(tr('recommended'))}</span>` : ''}</p>${o.impact ? `<p class="muted">${esc(o.impact)}</p>` : ''}${o.recommended && o.reason ? `<p class="muted">${esc(o.reason)}</p>` : ''}</div>`).join('') : '';
+    // Options shown elsewhere (scenario alternatives): keep only the advice.
+    const short = !withOptions && rec ? `<p class="muted">${esc(tr('recommended'))}: ${esc(rec.label)}${rec.reason ? `. ${esc(rec.reason)}` : ''}</p>` : '';
+    const legacy = q.recommendation && !rec ? `<p class="muted">${esc(tr('recommendation'))}: ${esc(q.recommendation)}</p>` : '';
+    return `<div class="question"><p class="q-text">? ${esc(q.text)}</p>${cards ? `<div class="options">${cards}</div>` : ''}${short}${legacy}</div>`;
+  };
   const qBlock = (id, withOptions) => questionsFor(id).map((q) => question(q, withOptions)).join('');
   const flag = (mark, text, cls = '') => `<span class="flag${cls}" title="${esc(text)}"><span aria-hidden="true">${mark}</span><span class="sr">${esc(text)}</span></span>`;
   const proposedNote = (item) => (item.status === 'proposed' ? `<p class="muted">${esc(tr('proposed_note'))}</p>` : '');
@@ -292,14 +302,18 @@
       const mk = derived.marker[c.id], open = state.openAc.includes(c.id), covered = derived.coverage[c.id];
       const cls = !focused() ? '' : covered.includes(state.module) ? ' in' : mk ? '' : ' dim';
       const mark = mk === '?' ? flag('?', tr('unresolved')) : mk === '!' ? flag('!', tr('gap'), ' bad') : '<span></span>';
+      // Behavior, then what is to decide, then the context (collapsed).
+      const behavior = c.status === 'confirmed' ? 'behavior' : c.status === 'proposed' ? 'behavior_proposed' : 'behavior_open';
+      const decide = qBlock(c.id);
       const body = open ? `<div class="ac-body">
-          ${points(c.definition)}${proposedNote(c)}${mk === '!' ? `<p class="bad">${esc(tr('gap'))}</p>` : ''}${qBlock(c.id)}
-          <dl class="facts">
+          <section class="ac-part"><h4>${esc(tr(behavior))}</h4>${points(c.definition)}${mk === '!' ? `<p class="bad">${esc(tr('gap'))}</p>` : ''}</section>
+          ${decide ? `<section class="ac-part"><h4>${esc(tr('to_decide'))}</h4>${decide}</section>` : ''}
+          <details class="ac-part"><summary>${esc(tr('context'))}</summary><dl class="facts">
             ${modules.length ? fact('modules', esc(covered.length ? names(covered) : tr('no_module'))) : ''}
             ${fact('sc_h', linkList(derived.scenariosByCriterion[c.id].map((s) => `<button type="button" class="link" data-goto-sc="${esc(s)}">${esc(scById.get(s).title)}</button>`)))}
             ${fact('components', linkList(arr(c.nodes).map(nodeLink)))}
             ${fact('origin', esc(c.source))}
-          </dl></div>` : '';
+          </dl></details></div>` : '';
       return `<div class="ac${cls}" id="${esc(c.id.toLowerCase())}"><button type="button" aria-expanded="${open}" data-ac="${esc(c.id)}">${mark}<span>${esc(c.name)}${c.value ? ` <span class="val">${esc(c.value)}</span>` : ''}</span><span class="chev" aria-hidden="true"></span></button>${body}</div>`;
     }).join('') || `<p class="muted">${esc(tr('no_open_criteria'))}</p>`;
   }

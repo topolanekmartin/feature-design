@@ -20,6 +20,8 @@ reference between items, and coverage. Fix every error; read every warning.
 ## Ids
 
 - Criteria `AC-<n>`, scenarios `S-<n>`, questions `Q-<n>`. Numbers only grow.
+- Question options: a string or `{label, impact?, recommended?, reason?}`. At most one option is
+  recommended. See criteria-and-scenarios.md, Questions.
 - Modules `M1`, `M2`… Nodes, edges, symbols, clusters: short kebab-case names.
 - Ids are references. Change one only together with every reference to it.
 - The short name and the complete definition are separate fields: criteria `name`, `value?`,

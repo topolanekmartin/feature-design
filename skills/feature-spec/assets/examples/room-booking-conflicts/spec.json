@@ -15,23 +15,55 @@
       "id": "M1",
       "name": "Conflict check API",
       "summary": "The server finds clashes for a requested slot.",
-      "nodes": ["conflicts-endpoint", "booking-repo", "booking-service"],
-      "criteria": ["AC-1", "AC-3", "AC-5"]
+      "nodes": [
+        "conflicts-endpoint",
+        "booking-repo",
+        "booking-service"
+      ],
+      "criteria": [
+        "AC-1",
+        "AC-3",
+        "AC-5"
+      ]
     },
     {
       "id": "M2",
       "name": "Booking dialog warning",
       "summary": "The dialog shows clashes and free alternatives as the user types.",
-      "nodes": ["booking-dialog", "use-conflicts", "conflict-banner"],
-      "edges": ["e-dialog-api"],
-      "criteria": ["AC-1", "AC-2", "AC-4"]
+      "nodes": [
+        "booking-dialog",
+        "use-conflicts",
+        "conflict-banner"
+      ],
+      "edges": [
+        "e-dialog-api"
+      ],
+      "criteria": [
+        "AC-1",
+        "AC-2",
+        "AC-4"
+      ]
     }
   ],
   "architecture": {
     "clusters": [
-      { "id": "web", "name": "Web app", "kind": "frontend", "path": "apps/web" },
-      { "id": "api", "name": "Bookings API", "kind": "backend", "path": "services/bookings" },
-      { "id": "data", "name": "Storage", "kind": "data" }
+      {
+        "id": "web",
+        "name": "Web app",
+        "kind": "frontend",
+        "path": "apps/web"
+      },
+      {
+        "id": "api",
+        "name": "Bookings API",
+        "kind": "backend",
+        "path": "services/bookings"
+      },
+      {
+        "id": "data",
+        "name": "Storage",
+        "kind": "data"
+      }
     ],
     "nodes": [
       {
@@ -58,7 +90,9 @@
           "lang": "ts",
           "code": "export function useConflicts(roomId: RoomId, slot: Slot): ConflictState {\n  const debounced = useDebounced(slot, 300);\n  const { data, isFetching } = useQuery({\n    queryKey: ['conflicts', roomId, debounced],\n    queryFn: () => fetchConflicts(roomId, debounced),\n  });\n  return toConflictState(data, isFetching || debounced !== slot);\n}"
         },
-        "questions": ["Q-2"]
+        "questions": [
+          "Q-2"
+        ]
       },
       {
         "id": "conflict-banner",
@@ -72,14 +106,24 @@
           "code": "export function ConflictBanner({ conflicts, alternatives, onPick }: ConflictBannerProps) {\n  const first = conflicts[0];\n  return (\n    <Alert>\n      <p>{formatSlot(first)} · {first.ownerName}</p>\n      {alternatives.slice(0, 3).map((slot) => (\n        <Button key={slot.start.toISOString()} onClick={() => onPick(slot)}>\n          {formatSlot(slot)}\n        </Button>\n      ))}\n    </Alert>\n  );\n}"
         }
       },
-      { "id": "slot-picker", "name": "SlotPicker", "cluster": "web", "change": "reused", "path": "apps/web/src/ui/SlotPicker.tsx" },
+      {
+        "id": "slot-picker",
+        "name": "SlotPicker",
+        "cluster": "web",
+        "change": "reused",
+        "path": "apps/web/src/ui/SlotPicker.tsx"
+      },
       {
         "id": "conflicts-endpoint",
         "name": "GET /rooms/:id/conflicts",
         "cluster": "api",
         "change": "new",
         "path": "services/bookings/src/routes/conflicts.ts",
-        "contracts": ["GET /rooms/{roomId}/conflicts?start=ISO&end=ISO", "200 ConflictResult", "400 the end is not after the start"],
+        "contracts": [
+          "GET /rooms/{roomId}/conflicts?start=ISO&end=ISO",
+          "200 ConflictResult",
+          "400 the end is not after the start"
+        ],
         "impl": {
           "lang": "ts",
           "code": "router.get('/rooms/:roomId/conflicts', async (req, res) => {\n  const slot = parseSlot(req.query);\n  const result = await bookingService.findConflicts(req.params.roomId, slot);\n  res.json(result);\n});"
@@ -111,16 +155,58 @@
           "before": "export class BookingRepository {\n  insert(input: NewBooking): Promise<Booking> {\n    return this.db.insert('bookings', input);\n  }\n}"
         }
       },
-      { "id": "bookings-table", "name": "bookings table", "cluster": "data", "change": "reused" }
+      {
+        "id": "bookings-table",
+        "name": "bookings table",
+        "cluster": "data",
+        "change": "reused"
+      }
     ],
     "edges": [
-      { "id": "e-dialog-hook", "from": "booking-dialog", "to": "use-conflicts", "change": "new" },
-      { "id": "e-dialog-banner", "from": "booking-dialog", "to": "conflict-banner", "change": "new" },
-      { "id": "e-dialog-picker", "from": "booking-dialog", "to": "slot-picker", "change": "reused" },
-      { "id": "e-dialog-api", "from": "use-conflicts", "to": "conflicts-endpoint", "label": "GET conflicts", "change": "new" },
-      { "id": "e-api-svc", "from": "conflicts-endpoint", "to": "booking-service", "change": "new" },
-      { "id": "e-svc-repo", "from": "booking-service", "to": "booking-repo", "label": "overlapping()", "change": "modified" },
-      { "id": "e-repo-table", "from": "booking-repo", "to": "bookings-table", "change": "reused" }
+      {
+        "id": "e-dialog-hook",
+        "from": "booking-dialog",
+        "to": "use-conflicts",
+        "change": "new"
+      },
+      {
+        "id": "e-dialog-banner",
+        "from": "booking-dialog",
+        "to": "conflict-banner",
+        "change": "new"
+      },
+      {
+        "id": "e-dialog-picker",
+        "from": "booking-dialog",
+        "to": "slot-picker",
+        "change": "reused"
+      },
+      {
+        "id": "e-dialog-api",
+        "from": "use-conflicts",
+        "to": "conflicts-endpoint",
+        "label": "GET conflicts",
+        "change": "new"
+      },
+      {
+        "id": "e-api-svc",
+        "from": "conflicts-endpoint",
+        "to": "booking-service",
+        "change": "new"
+      },
+      {
+        "id": "e-svc-repo",
+        "from": "booking-service",
+        "to": "booking-repo",
+        "label": "overlapping()",
+        "change": "modified"
+      },
+      {
+        "id": "e-repo-table",
+        "from": "booking-repo",
+        "to": "bookings-table",
+        "change": "reused"
+      }
     ]
   },
   "symbols": [
@@ -151,7 +237,13 @@
       "lang": "ts",
       "code": "function fetchConflicts(roomId: RoomId, { start, end }: Slot): Promise<ConflictResult> {\n  return http.get(ROOM_CONFLICTS_PATH, { params: { roomId }, query: { start, end } });\n}"
     },
-    { "id": "sym-conflicts-path", "name": "ROOM_CONFLICTS_PATH", "kind": "operation", "status": "proposed", "node": "conflicts-endpoint" },
+    {
+      "id": "sym-conflicts-path",
+      "name": "ROOM_CONFLICTS_PATH",
+      "kind": "operation",
+      "status": "proposed",
+      "node": "conflicts-endpoint"
+    },
     {
       "id": "sym-banner-props",
       "name": "ConflictBannerProps",
@@ -170,8 +262,20 @@
       "lang": "ts",
       "code": "type ConflictResult = {\n  conflicts: Booking[];\n  alternatives: Slot[];\n};"
     },
-    { "id": "sym-booking-service", "name": "bookingService", "kind": "service", "status": "modified", "node": "booking-service" },
-    { "id": "sym-repo", "name": "repo", "kind": "service", "status": "modified", "node": "booking-repo" },
+    {
+      "id": "sym-booking-service",
+      "name": "bookingService",
+      "kind": "service",
+      "status": "modified",
+      "node": "booking-service"
+    },
+    {
+      "id": "sym-repo",
+      "name": "repo",
+      "kind": "service",
+      "status": "modified",
+      "node": "booking-repo"
+    },
     {
       "id": "sym-parse-slot",
       "name": "parseSlot",
@@ -189,7 +293,9 @@
       "path": "services/bookings/src/BookingService.ts",
       "lang": "ts",
       "code": "async freeSlotsNear(roomId: RoomId, slot: Slot, limit: number): Promise<Slot[]> {\n  const booked = await this.repo.bookingsOfDay(roomId, slot.start);\n  return gapsBetween(booked)\n    .filter((gap) => duration(gap) >= duration(slot))\n    .map((gap) => fitNearest(gap, slot))\n    .sort(byDistanceFrom(slot))\n    .slice(0, limit);\n}",
-      "questions": ["Q-1"]
+      "questions": [
+        "Q-1"
+      ]
     },
     {
       "id": "sym-overlapping",
@@ -223,60 +329,99 @@
     {
       "id": "AC-1",
       "name": "Clash before save",
-      "definition": ["The dialog shows a clash before save.", "An overlap with an active booking of the same room is a clash."],
+      "definition": [
+        "The dialog shows a clash before save.",
+        "An overlap with an active booking of the same room is a clash."
+      ],
       "status": "confirmed",
       "source": "user",
-      "nodes": ["conflicts-endpoint", "booking-repo", "booking-dialog", "conflict-banner"]
+      "nodes": [
+        "conflicts-endpoint",
+        "booking-repo",
+        "booking-dialog",
+        "conflict-banner"
+      ]
     },
     {
       "id": "AC-2",
       "name": "Clash details",
-      "definition": ["The clash names the meeting owner.", "The clash names the meeting time.", "A private meeting does not show these details."],
+      "definition": [
+        "The clash names the meeting owner.",
+        "The clash names the meeting time.",
+        "A private meeting does not show these details."
+      ],
       "status": "confirmed",
       "source": "user",
-      "nodes": ["conflict-banner"]
+      "nodes": [
+        "conflict-banner"
+      ]
     },
     {
       "id": "AC-3",
       "name": "Server rejection",
       "value": "409",
-      "definition": ["The server rejects a clashing booking with 409.", "This also applies when two people save at once."],
+      "definition": [
+        "The server rejects a clashing booking with 409.",
+        "This also applies when two people save at once."
+      ],
       "status": "confirmed",
       "source": "constraint: data integrity",
-      "nodes": ["booking-service", "booking-repo"]
+      "nodes": [
+        "booking-service",
+        "booking-repo"
+      ]
     },
     {
       "id": "AC-4",
       "name": "Free alternatives",
       "value": "up to 3",
-      "definition": ["The dialog offers up to 3 free slots.", "The slots are near the requested time."],
+      "definition": [
+        "The dialog offers up to 3 free slots.",
+        "The slots are near the requested time."
+      ],
       "status": "proposed",
       "source": "product proposal",
-      "nodes": ["conflict-banner", "booking-service"]
+      "nodes": [
+        "conflict-banner",
+        "booking-service"
+      ]
     },
     {
       "id": "AC-5",
       "name": "Cancelled bookings",
-      "definition": ["A cancelled booking never causes a clash."],
+      "definition": [
+        "A cancelled booking never causes a clash."
+      ],
       "status": "confirmed",
       "source": "user",
-      "nodes": ["booking-repo"]
+      "nodes": [
+        "booking-repo"
+      ]
     },
     {
       "id": "AC-6",
       "name": "Recurring booking",
-      "definition": ["A recurring booking reports every clashing occurrence."],
+      "definition": [
+        "A recurring booking reports every clashing occurrence."
+      ],
       "status": "open",
       "source": "user",
-      "nodes": ["booking-service"]
+      "nodes": [
+        "booking-service"
+      ]
     },
     {
       "id": "AC-7",
       "name": "Admin override",
-      "definition": ["An admin can book over a clash.", "The owner of the other meeting is told."],
+      "definition": [
+        "An admin can book over a clash.",
+        "The owner of the other meeting is told."
+      ],
       "status": "confirmed",
       "source": "facilities team",
-      "nodes": ["booking-service"]
+      "nodes": [
+        "booking-service"
+      ]
     }
   ],
   "scenarios": [
@@ -285,20 +430,57 @@
       "title": "Partial overlap",
       "kind": "normal",
       "status": "confirmed",
-      "criteria": ["AC-1", "AC-2"],
-      "preconditions": ["Room Orion is busy 10:00–11:00.", "The meeting is \"Design sync\", owned by Ana Novak."],
-      "steps": ["Petr types 10:30–11:30 for Orion."],
-      "actual": ["The dialog shows no clash.", "Petr can save the booking."],
-      "expected": ["A banner shows \"Design sync · Ana Novak · 10:00–11:00\".", "Save is disabled."],
+      "criteria": [
+        "AC-1",
+        "AC-2"
+      ],
+      "preconditions": [
+        "Room Orion is busy 10:00–11:00.",
+        "The meeting is \"Design sync\", owned by Ana Novak."
+      ],
+      "steps": [
+        "Petr types 10:30–11:30 for Orion."
+      ],
+      "actual": [
+        "The dialog shows no clash.",
+        "Petr can save the booking."
+      ],
+      "expected": [
+        "A banner shows \"Design sync · Ana Novak · 10:00–11:00\".",
+        "Save is disabled."
+      ],
       "visual": {
         "kind": "timeline",
         "start": "09:00",
         "end": "13:00",
         "lanes": [
-          { "label": "Orion today", "items": [{ "label": "Design sync", "from": "10:00", "to": "11:00", "tone": "base" }] },
+          {
+            "label": "Orion today",
+            "items": [
+              {
+                "label": "Design sync",
+                "from": "10:00",
+                "to": "11:00",
+                "tone": "base"
+              }
+            ]
+          },
           {
             "label": "Requested",
-            "items": [{ "label": "Petr", "from": "10:30", "to": "11:00", "tone": "conflict" }, { "label": "Petr", "from": "11:00", "to": "11:30", "tone": "new" }]
+            "items": [
+              {
+                "label": "Petr",
+                "from": "10:30",
+                "to": "11:00",
+                "tone": "conflict"
+              },
+              {
+                "label": "Petr",
+                "from": "11:00",
+                "to": "11:30",
+                "tone": "new"
+              }
+            ]
           }
         ],
         "caption": "Only the overlapping half hour clashes."
@@ -309,17 +491,45 @@
       "title": "Back-to-back meetings",
       "kind": "edge",
       "status": "confirmed",
-      "criteria": ["AC-1"],
-      "preconditions": ["Orion is busy 10:00–11:00."],
-      "steps": ["Petr types 11:00–12:00."],
-      "expected": ["No banner appears.", "Save is enabled."],
+      "criteria": [
+        "AC-1"
+      ],
+      "preconditions": [
+        "Orion is busy 10:00–11:00."
+      ],
+      "steps": [
+        "Petr types 11:00–12:00."
+      ],
+      "expected": [
+        "No banner appears.",
+        "Save is enabled."
+      ],
       "visual": {
         "kind": "timeline",
         "start": "09:00",
         "end": "13:00",
         "lanes": [
-          { "label": "Orion today", "items": [{ "label": "Design sync", "from": "10:00", "to": "11:00" }] },
-          { "label": "Requested", "items": [{ "label": "Petr", "from": "11:00", "to": "12:00", "tone": "new" }] }
+          {
+            "label": "Orion today",
+            "items": [
+              {
+                "label": "Design sync",
+                "from": "10:00",
+                "to": "11:00"
+              }
+            ]
+          },
+          {
+            "label": "Requested",
+            "items": [
+              {
+                "label": "Petr",
+                "from": "11:00",
+                "to": "12:00",
+                "tone": "new"
+              }
+            ]
+          }
         ],
         "caption": "End time 11:00 and start time 11:00 touch but do not overlap."
       }
@@ -329,19 +539,57 @@
       "title": "Two saves at once",
       "kind": "failure",
       "status": "confirmed",
-      "criteria": ["AC-3"],
-      "preconditions": ["Orion is free 14:00–15:00.", "Petr and Jana have the dialog open."],
-      "steps": ["Petr and Jana press Save within 1 second."],
-      "expected": ["The first save succeeds.", "The second save gets 409.", "The dialog shows the new clash to the second person."],
+      "criteria": [
+        "AC-3"
+      ],
+      "preconditions": [
+        "Orion is free 14:00–15:00.",
+        "Petr and Jana have the dialog open."
+      ],
+      "steps": [
+        "Petr and Jana press Save within 1 second."
+      ],
+      "expected": [
+        "The first save succeeds.",
+        "The second save gets 409.",
+        "The dialog shows the new clash to the second person."
+      ],
       "visual": {
         "kind": "sequence",
-        "actors": ["Petr", "Jana", "Bookings API", "DB"],
+        "actors": [
+          "Petr",
+          "Jana",
+          "Bookings API",
+          "DB"
+        ],
         "messages": [
-          { "from": "Petr", "to": "Bookings API", "label": "POST 14:00–15:00" },
-          { "from": "Jana", "to": "Bookings API", "label": "POST 14:00–15:00" },
-          { "from": "Bookings API", "to": "DB", "label": "insert (exclusion constraint)" },
-          { "from": "Bookings API", "to": "Petr", "label": "201 Created", "tone": "new" },
-          { "from": "Bookings API", "to": "Jana", "label": "409 Conflict", "tone": "conflict" }
+          {
+            "from": "Petr",
+            "to": "Bookings API",
+            "label": "POST 14:00–15:00"
+          },
+          {
+            "from": "Jana",
+            "to": "Bookings API",
+            "label": "POST 14:00–15:00"
+          },
+          {
+            "from": "Bookings API",
+            "to": "DB",
+            "label": "insert (exclusion constraint)"
+          },
+          {
+            "from": "Bookings API",
+            "to": "Petr",
+            "label": "201 Created",
+            "tone": "new"
+          },
+          {
+            "from": "Bookings API",
+            "to": "Jana",
+            "label": "409 Conflict",
+            "tone": "conflict"
+          }
         ]
       }
     },
@@ -350,18 +598,57 @@
       "title": "Free slot offer",
       "kind": "normal",
       "status": "proposed",
-      "criteria": ["AC-4"],
-      "preconditions": ["Orion is busy 10:00–11:00.", "Orion is free 11:00–13:00."],
-      "steps": ["Petr types 10:30–11:30."],
-      "expected": ["The banner offers 11:00–12:00 and 11:30–12:30.", "One click applies a slot."],
+      "criteria": [
+        "AC-4"
+      ],
+      "preconditions": [
+        "Orion is busy 10:00–11:00.",
+        "Orion is free 11:00–13:00."
+      ],
+      "steps": [
+        "Petr types 10:30–11:30."
+      ],
+      "expected": [
+        "The banner offers 11:00–12:00 and 11:30–12:30.",
+        "One click applies a slot."
+      ],
       "visual": {
         "kind": "timeline",
         "start": "09:00",
         "end": "13:00",
         "lanes": [
-          { "label": "Orion today", "items": [{ "label": "Design sync", "from": "10:00", "to": "11:00" }] },
-          { "label": "Suggested", "items": [{ "label": "11:00", "from": "11:00", "to": "12:00", "tone": "new" }] },
-          { "label": "Suggested", "items": [{ "label": "11:30", "from": "11:30", "to": "12:30", "tone": "new" }] }
+          {
+            "label": "Orion today",
+            "items": [
+              {
+                "label": "Design sync",
+                "from": "10:00",
+                "to": "11:00"
+              }
+            ]
+          },
+          {
+            "label": "Suggested",
+            "items": [
+              {
+                "label": "11:00",
+                "from": "11:00",
+                "to": "12:00",
+                "tone": "new"
+              }
+            ]
+          },
+          {
+            "label": "Suggested",
+            "items": [
+              {
+                "label": "11:30",
+                "from": "11:30",
+                "to": "12:30",
+                "tone": "new"
+              }
+            ]
+          }
         ]
       }
     },
@@ -370,9 +657,17 @@
       "title": "Clash in one week",
       "kind": "edge",
       "status": "open",
-      "criteria": ["AC-6"],
-      "preconditions": ["Petr books Orion every Monday at 9:00.", "The booking is for 4 weeks.", "Week 3 has \"Board review\"."],
-      "steps": ["Petr presses Save."],
+      "criteria": [
+        "AC-6"
+      ],
+      "preconditions": [
+        "Petr books Orion every Monday at 9:00.",
+        "The booking is for 4 weeks.",
+        "Week 3 has \"Board review\"."
+      ],
+      "steps": [
+        "Petr presses Save."
+      ],
       "expected": null,
       "visual": {
         "kind": "timeline",
@@ -382,18 +677,52 @@
           {
             "label": "Mondays 9:00",
             "items": [
-              { "label": "W1", "from": 1, "to": 1.9, "tone": "new" },
-              { "label": "W2", "from": 2, "to": 2.9, "tone": "new" },
-              { "label": "W3", "from": 3, "to": 3.9, "tone": "conflict" },
-              { "label": "W4", "from": 4, "to": 4.9, "tone": "new" }
+              {
+                "label": "W1",
+                "from": 1,
+                "to": 1.9,
+                "tone": "new"
+              },
+              {
+                "label": "W2",
+                "from": 2,
+                "to": 2.9,
+                "tone": "new"
+              },
+              {
+                "label": "W3",
+                "from": 3,
+                "to": 3.9,
+                "tone": "conflict"
+              },
+              {
+                "label": "W4",
+                "from": 4,
+                "to": 4.9,
+                "tone": "new"
+              }
             ]
           }
         ],
         "caption": "Weeks 1 to 4."
       },
       "alternatives": [
-        { "id": "skip", "label": "Book free weeks only", "expected": ["Weeks 1, 2 and 4 are booked.", "Week 3 is listed as skipped."] },
-        { "id": "block", "label": "Block whole series", "expected": ["Nothing is booked.", "Petr must change week 3 first."] }
+        {
+          "id": "skip",
+          "label": "Book free weeks only",
+          "expected": [
+            "Weeks 1, 2 and 4 are booked.",
+            "Week 3 is listed as skipped."
+          ]
+        },
+        {
+          "id": "block",
+          "label": "Block whole series",
+          "expected": [
+            "Nothing is booked.",
+            "Petr must change week 3 first."
+          ]
+        }
       ]
     },
     {
@@ -401,39 +730,82 @@
       "title": "Cancelled meeting",
       "kind": "edge",
       "status": "confirmed",
-      "criteria": ["AC-5"],
-      "preconditions": ["Orion had \"1:1\" 15:00–15:30.", "The \"1:1\" meeting is cancelled."],
-      "steps": ["Jana types 15:00–15:30."],
-      "expected": ["No banner appears.", "Save is enabled."]
+      "criteria": [
+        "AC-5"
+      ],
+      "preconditions": [
+        "Orion had \"1:1\" 15:00–15:30.",
+        "The \"1:1\" meeting is cancelled."
+      ],
+      "steps": [
+        "Jana types 15:00–15:30."
+      ],
+      "expected": [
+        "No banner appears.",
+        "Save is enabled."
+      ]
     }
   ],
   "questions": [
     {
       "id": "Q-1",
-      "text": "Do suggestions include other rooms of the same size?",
-      "affects": ["AC-4", "S-4"],
-      "options": ["Same room only", "Same floor, same capacity"],
-      "recommendation": "Same room only in v1; it keeps the banner short."
+      "text": "Which rooms do we suggest?",
+      "affects": [
+        "AC-4",
+        "S-4"
+      ],
+      "options": [
+        {
+          "label": "Same room only",
+          "impact": "Simpler dialog. Fewer choices.",
+          "recommended": true,
+          "reason": "The banner stays short in v1."
+        },
+        {
+          "label": "Other rooms too",
+          "impact": "Same floor and capacity. More choices."
+        }
+      ]
     },
-    { "id": "Q-2", "text": "Do we check clashes while typing or only on Save?", "affects": ["use-conflicts"], "options": ["While typing (debounced)", "On Save"] },
+    {
+      "id": "Q-2",
+      "text": "Do we check clashes while typing or only on Save?",
+      "affects": [
+        "use-conflicts"
+      ],
+      "options": [
+        "While typing (debounced)",
+        "On Save"
+      ]
+    },
     {
       "id": "Q-3",
       "text": "What happens when one occurrence of a recurring booking clashes?",
-      "affects": ["AC-6", "S-5"],
-      "options": ["Book free weeks only", "Block whole series"]
+      "affects": [
+        "AC-6",
+        "S-5"
+      ],
+      "options": [
+        "Book free weeks only",
+        "Block whole series"
+      ]
     }
   ],
   "discovery": [
     {
       "name": "Google Calendar",
       "mechanism": "\"Find a time\" shows busy blocks of every attendee on one shared time axis.",
-      "modules": ["M2"],
+      "modules": [
+        "M2"
+      ],
       "url": "https://support.google.com/calendar/answer/37161"
     },
     {
       "name": "PostgreSQL exclusion constraints",
       "mechanism": "EXCLUDE USING gist with tstzrange && makes concurrent overlapping inserts fail in the database.",
-      "modules": ["M1"],
+      "modules": [
+        "M1"
+      ],
       "url": "https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT"
     }
   ],

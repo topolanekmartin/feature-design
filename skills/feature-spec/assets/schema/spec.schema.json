@@ -216,8 +216,22 @@
           "id": { "type": "string", "pattern": "^Q-[0-9]+$" },
           "text": { "type": "string" },
           "affects": { "type": "array", "items": { "$ref": "#/$defs/id" } },
-          "options": { "type": "array", "items": { "type": "string" } },
-          "recommendation": { "type": "string" }
+          "options": {
+            "type": "array",
+            "description": "Meaningful choices only; never invented to fill the artifact. A plain string, or an object with a short label, its main impact and whether you recommend it.",
+            "items": {
+              "type": ["string", "object"],
+              "required": ["label"],
+              "additionalProperties": false,
+              "properties": {
+                "label": { "type": "string", "minLength": 1, "maxLength": 60, "description": "2–5 words." },
+                "impact": { "type": "string", "minLength": 1, "description": "Optional. The main consequence, 1 or 2 short sentences." },
+                "recommended": { "type": "boolean", "description": "Your recommendation. At most one option. Not an approval: the user decides." },
+                "reason": { "type": "string", "minLength": 1, "description": "Why you recommend it, 1 short sentence. Only with recommended." }
+              }
+            }
+          },
+          "recommendation": { "type": "string", "description": "Old format. Mark the option with recommended and reason instead." }
         }
       }
     },
