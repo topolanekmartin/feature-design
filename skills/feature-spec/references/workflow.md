@@ -6,10 +6,19 @@
    → load that spec. Never create a second spec for the same feature.
 2. **Restate intent** in one or two sentences: what, for whom, why. Mark what the user
    confirmed and what you assume.
-3. **Inspect the project.** Read only what the feature touches:
-   - screens, components and the design system the preview must imitate;
+3. **Inspect the project.** Run `hfa.mjs context` in the repository. It reads marker files only,
+   so treat the result as a map, not as proof.
+   - Read the files under `read first`. Their rules override the defaults of this skill.
+   - Several parts → decide which parts the feature touches. Ignore the others.
+   - Kind `unknown`, or a kind that does not match the code → decide from the code.
+   - Empty repository → nothing to reuse. Every node is `new`; the stack is a proposal or an
+     open question.
+
+   Then read only what the feature touches:
+   - what its user sees or calls (screen, command, endpoint, scene, function) and the design
+     system the preview must imitate;
    - data flow: where data comes from, how it is transformed, where it is rendered;
-   - API, packages, infrastructure the feature crosses;
+   - the boundaries it crosses: API, packages, processes, scenes, infrastructure;
    - existing mechanisms that already solve part of the problem. Reuse them (`=` nodes).
 4. **External discovery.** Search for 1–3 products, standards or libraries that solve the same
    problem. Keep only items with a specific mechanism that changes the proposal. Record the

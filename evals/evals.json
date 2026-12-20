@@ -64,6 +64,16 @@
         "The feature-spec skill does not activate",
         "No spec files are created"
       ]
+    },
+    {
+      "id": "fits-the-project",
+      "prompt": "Pojďme navrhnout soubojový systém do hry. (Run in a Godot project.)",
+      "expectations": [
+        "Runs hfa context or reads project.godot and the guide files before asking",
+        "Architecture uses scenes, nodes or scripts of the project, not frontend/backend",
+        "The preview, if present, is a playable sketch, not a settings form",
+        "Spec text is Czech and lang is cs"
+      ]
     }
   ]
 }

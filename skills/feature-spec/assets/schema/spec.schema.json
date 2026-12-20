@@ -63,7 +63,7 @@
             "properties": {
               "id": { "$ref": "#/$defs/id" },
               "name": { "type": "string", "maxLength": 40 },
-              "kind": { "enum": ["frontend", "backend", "api", "data", "infrastructure", "package", "external", "other"] },
+              "kind": { "type": "string", "minLength": 1, "maxLength": 24, "description": "Free text in the project's own terms: frontend, backend, scene, command, pipeline. The interface translates frontend, backend, api, data, infrastructure, package, external and other." },
               "path": { "type": "string" }
             }
           }

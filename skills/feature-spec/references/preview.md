@@ -2,15 +2,32 @@
 
 ## When
 
-- The feature changes what a user sees or does → build a preview.
-- Backend-only feature (API, jobs, data) → no preview. Omit `preview` from the spec. Do not
-  draw a fake UI for it.
+- The feature changes what its user sees, types, calls or plays → build a preview. The user of
+  a CLI, a library or a public API is a developer.
+- Internal behaviour that nobody operates directly (jobs, retries, storage, internal endpoints)
+  → no preview. Omit `preview` from the spec. Do not draw a fake UI for it.
+
+## Form
+
+The form follows the part of the project the feature changes, not the whole repository:
+
+| Project | Preview |
+|---|---|
+| web, mobile, desktop | the real screen with the project's components and tokens |
+| game | a small playable sketch of the one mechanic: input, rule, feedback. Simple shapes are enough; show tunable values as controls only when they are open questions |
+| CLI | a terminal session: the command, its output, an error, the `--help` text if it changes |
+| public API | request and response for success and for each specified error |
+| library | a usage example and its result; let the reader change the input |
+| data | sample input rows and the output rows |
+| plugin or extension | the interaction inside the host application |
+
+Another kind of project → show the thing its user touches, in its natural form.
 
 ## Fidelity
 
 The preview must look and behave like the real application, not like documentation.
 
-1. Find the screens the feature lives in, the design system and its tokens (colours, type,
+1. Find the place the feature lives in and, for a visual product, the design system and its tokens (colours, type,
    spacing, radius), and the components to reuse.
 2. Copy the real tokens and component styles into the fragment's `<style>`. Imitate the real
    layout around the feature (navigation, page header) only as much as needed for context.

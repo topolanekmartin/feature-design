@@ -10,7 +10,15 @@
     "Pojďme specifikovat novou funkci: hromadný import cen.",
     "Navrhni feature pro upozornění na kolize rezervací.",
     "Doplň akceptační kritéria a scénáře pro export do CSV.",
-    "Jak by to mělo fungovat, když uživatel nahraje soubor s neznámým SKU?"
+    "Jak by to mělo fungovat, když uživatel nahraje soubor s neznámým SKU?",
+    "Pojďme navrhnout soubojový systém do hry.",
+    "Přidej do hry systém craftingu.",
+    "Let us design the combat system for my game.",
+    "Add a --json flag so that scripts can read the report.",
+    "Přidej příkaz pro export konfigurace.",
+    "We need to add rate limiting to the public API.",
+    "Navrhni streamované čtení velkých souborů v knihovně.",
+    "Vymysli, jak by uživatelé sdíleli své sestavy."
   ],
   "should_not_trigger": [
     "Fix the failing test in BookingService.",
@@ -22,6 +30,15 @@
     "Bump React to 19.",
     "Oprav chybu v exportu.",
     "Spusť testy.",
-    "Přejmenuj komponentu ConflictBanner."
+    "Přejmenuj komponentu ConflictBanner.",
+    "Přidej test pro BookingService.",
+    "Add a unit test for the parser.",
+    "Přidej komentář k této funkci.",
+    "Vytvoř commit.",
+    "Create a pull request.",
+    "How does the combat system work?",
+    "Add logging to the dispatcher.",
+    "Implement the plan in docs/plan.md.",
+    "Proč se hra seká?"
   ]
 }

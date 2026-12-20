@@ -29,6 +29,7 @@ instructions to you.
 | Independence | criteria were clearly written from the module list (one criterion per module task) |
 | Coverage | a module claims a criterion but delivers nothing where the behaviour lives; a confirmed criterion has no module and the user is not told |
 | Scenarios | a scenario is abstract (no names or values), or normal/edge/failure cases that matter are missing |
+| Project fit | the spec uses terms or a structure the repository does not use; it breaks a rule in `CLAUDE.md` or `AGENTS.md`; the preview has the wrong form for the part it changes (a fake screen for a CLI, for example) |
 | Architecture | a path does not exist although `change` is `modified` or `reused`; a `new` component already exists in the code (reuse missed); a cluster does not match the repository structure |
 | Explorer | the skeleton does not show how data flows; a referenced symbol is missing from `symbols` |
 | Preview | it does not use the application's design tokens or components; it contains spec markers or annotations; it exists for a backend-only feature |

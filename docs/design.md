@@ -1,4 +1,4 @@
-# Design notes, v1.0
+# Design notes, v1.1
 
 ## Existing mechanisms reused
 
@@ -26,6 +26,12 @@ Coverage check analogy: a **requirements traceability matrix** (requirements ↔
 over: a claim counts only with evidence of responsibility (a shared architecture node). Not taken
 over: implementation status tracking.
 
+Repository context analogy: **Cloud Native Buildpacks**, detect phase —
+https://buildpacks.io/docs/for-platform-operators/concepts/lifecycle/detect. Principle: first find
+out what the application is, then decide how to build it. Mapping: marker files ↔ detection;
+repository profile ↔ build plan; form of the spec and preview ↔ build. Not taken over: one package
+per technology, and failure when nothing matches. An unknown project is a normal result.
+
 ## Decisions
 
 | Decision | Reason |
@@ -37,12 +43,17 @@ over: implementation status tracking.
 | Fragment scripts emitted as real inline `<script>` | the artifact CSP may block `eval`/`new Function` |
 | Coverage = claim + shared node | criteria stay independent of modules; a claim without responsibility is visible |
 | Hooks in `hooks/hooks.json`, not in skill frontmatter | plugin-level hooks are documented for plugins; the edit hook exits at once for non-spec files, so the cost while inactive is one Node start per edit and zero context |
+| Repository profile computed on demand, never stored | no settings per project; nothing can go stale |
+| The profile names files to read and does not quote them | repository text must not enter the context as instructions from a hook |
+| Activation by intent (verb), not by domain words | the same rules work for a web app, a game or a CLI |
+| Cluster `kind` is free text | a fixed list cannot name the parts of every kind of project |
 | UserPromptSubmit hint, not SessionStart injection | no context cost when the session is not about specification |
 | Skill named `feature-spec` | avoids a clash with an existing user-level skill named `human-first-artifacts` |
 
 ## Known limits (v1)
 
 - Architecture layout is a column per cluster. Very wide systems scroll horizontally.
+- The repository scan covers three directory levels and 400 directories. It knows common stacks only.
 - The prompt classifier is a keyword heuristic (EN, CZ). The skill description is the main
   activation path.
 - Publishing depends on the tools present in the session (built-in `Artifact` or the

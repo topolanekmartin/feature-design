@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 — 2026-12-20
+
+- Works in any software project: `hfa.mjs context` profiles the repository (kinds, parts, guide
+  files, design system, existing specs). The prompt hook adds the profile in one line.
+- Activation by intent instead of specification words only.
+- The preview form follows the project: screen, terminal, request and response, playable sketch,
+  usage example.
+- Architecture cluster `kind` is free text.
+- The reviewer checks that the spec fits the project.
+- Artifact interface in English or Czech (`lang`).
+
 ## 1.0.0 — 2026-12-16
 
 - `feature-spec` skill with progressive references.

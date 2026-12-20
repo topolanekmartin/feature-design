@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Feature Design CLI. No dependencies; needs Node.js 18+.
 //
+//   node hfa.mjs context [dir] [--json]
 //   node hfa.mjs init <dir> --id <slug> --title "<title>" --definition "<text>"
 //   node hfa.mjs validate <dir|spec.json>
 //   node hfa.mjs render <dir|spec.json> [--out <file>]
@@ -13,6 +14,7 @@ import { join, relative } from 'node:path';
 import { loadSpec, renderToFile } from './lib/render.mjs';
 import { validateSpec } from './lib/validate.mjs';
 import { buildHandoff } from './lib/handoff.mjs';
+import { buildContext, formatContext } from './lib/context.mjs';
 
 const SCHEMA_URL = 'https://github.com/feature-design/feature-design/schema/spec.schema.json';
 
@@ -33,17 +35,22 @@ function report(errors, warnings) {
 
 function usage(msg) {
   if (msg) console.error(msg);
-  console.error('usage: hfa.mjs <init|validate|render|handoff> <dir|spec.json> [options]');
+  console.error('usage: hfa.mjs <init|validate|render|handoff> <dir|spec.json> [options]\n       hfa.mjs context [dir] [--json]');
   process.exit(2);
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
 const { pos, flags } = parseArgs(rest);
 const target = pos[0];
-if (!cmd || !target) usage();
+if (!cmd || (!target && cmd !== 'context')) usage();
 
 try {
-  if (cmd === 'init') {
+  if (cmd === 'context') {
+    const dir = target || (typeof flags.json === 'string' ? flags.json : '.');
+    if (!existsSync(dir)) usage(`${dir} does not exist`);
+    const context = buildContext(dir);
+    console.log(flags.json ? JSON.stringify(context, null, 2) : formatContext(context));
+  } else if (cmd === 'init') {
     if (!flags.id || !flags.title) usage('init needs --id and --title');
     const file = join(target, 'spec.json');
     if (existsSync(file)) usage(`${file} exists; init never overwrites`);

@@ -11,10 +11,24 @@ conversation ─▶ spec.json ─▶ validate ─▶ render ─▶ artifact.html
                   └── errors ──────┘   (hook, after each edit)
 ```
 
+## Any project
+
+The plugin has no settings and no project types to choose from. It reads the repository you are in:
+the stack, `CLAUDE.md` and `AGENTS.md`, the design system and existing specs. The spec then uses the
+terms of that project, and the preview takes its form: a screen in a web app, a terminal session in
+a CLI, a playable sketch in a game, a usage example in a library. A project it does not recognise
+works too; Claude then decides from the code.
+
+```bash
+node skills/feature-spec/scripts/hfa.mjs context <path-to-a-repository>   # see what it finds
+```
+
+The scan reads file names and manifests only. It runs no project code and stores nothing.
+
 ## What the artifact shows
 
 1. Title and one-sentence definition
-2. **Product preview**: a working imitation of the real UI with sample data (user-facing features only)
+2. **Product preview**: the feature as its user meets it, with sample data (omitted for internal behaviour)
 3. **Context selector**: entire feature or one delivery module, plus "Unresolved only"
 4. **Architecture**: clusters from the real codebase; `+` new, `~` modified, `=` reused; click a node
 5. **Implementation explorer**: a code skeleton of the selected node; click a symbol to open its definition, then go back with the breadcrumbs
@@ -29,7 +43,7 @@ Open a rendered example: `npm run examples`, then open `skills/feature-spec/asse
 Requires Claude Code and Node.js 18 or later. Nothing else: no account, no API key, no service.
 
 ```bash
-claude plugin marketplace add <path-or-git-url-of-this-repo>
+claude plugin marketplace add https://github.com/topolanekmartin/feature-design.git
 claude plugin install feature-design@feature-design --scope user
 ```
 
@@ -39,8 +53,8 @@ For a quick trial without installing: `claude --plugin-dir <path-to-this-repo>`.
 ## Use
 
 Talk about a feature: "Let's specify booking conflict warnings for the room planner." The skill
-activates by itself. A small hook adds a one-line hint when a prompt looks like specification
-work and stays silent otherwise. You can also call it directly: `/feature-design:feature-spec`.
+activates by itself. A small hook adds a short hint with the repository profile when a prompt asks
+for a new capability and stays silent otherwise. You can also call it directly: `/feature-design:feature-spec`.
 
 Each feature lives in `docs/specs/<feature-id>/`:
 
@@ -78,7 +92,7 @@ file is the input for `superpowers:writing-plans`.
 | `skills/feature-spec/SKILL.md` | the skill (short; details load on demand from `references/`) |
 | `skills/feature-spec/assets/renderer/` | immutable template, CSS design tokens, vanilla JS runtime |
 | `skills/feature-spec/assets/schema/` | JSON Schema of the spec |
-| `skills/feature-spec/assets/examples/` | three complete specs from unrelated domains |
+| `skills/feature-spec/assets/examples/` | four complete specs, one of them in Czech |
 | `skills/feature-spec/scripts/` | zero-dependency Node.js CLI and library |
 | `agents/spec-reviewer.md` | independent reviewer |
 | `hooks/` | activation hint, validate and re-render after edits |

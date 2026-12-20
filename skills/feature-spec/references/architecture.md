@@ -4,7 +4,9 @@
 
 Derive clusters from the real codebase. Typical cluster boundaries: an app (`apps/web`), a
 service, a package, the database, infrastructure, an external system. Use the project's own
-names and paths. Do not force frontend/backend/data when the project is shaped differently.
+names and paths. `kind` is free text: use the word the project uses (`scene`, `autoload`,
+`command`, `pipeline`, `crate`). Do not force frontend/backend/data when the project is shaped
+differently.
 Order clusters in the direction data flows (left → right).
 
 ## Nodes

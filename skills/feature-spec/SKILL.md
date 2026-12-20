@@ -1,9 +1,9 @@
 ---
 name: feature-spec
-description: Use when the user starts or continues specifying a product feature — what it must do, how it looks and behaves, acceptance criteria, scenarios, architecture or delivery modules — or asks to create, update, review or hand off a feature specification or spec artifact. Keeps one structured spec (JSON) as the source of truth and renders a fixed, interactive HTML artifact with product preview, architecture, implementation explorer, criteria and scenarios. Works alongside superpowers:brainstorming (it leads the conversation; this skill holds the result). Not for bug fixes, small refactoring, running tests, code review or questions about existing code.
+description: Use when the user wants to design, add or specify a new capability in any software project — web or mobile app, API, CLI, library, game, data pipeline, infrastructure — what it must do, how it looks and behaves, acceptance criteria, scenarios, architecture or delivery modules — or asks to create, update, review or hand off a feature specification. Adapts to the current repository: its stack, conventions, names and existing specs. Keeps one structured spec (JSON) as the source of truth and renders a fixed, interactive HTML artifact with product preview, architecture, implementation explorer, criteria and scenarios. Works alongside superpowers:brainstorming (it leads the conversation; this skill holds the result). Not for bug fixes, small refactoring, running tests, code review or questions about existing code.
 license: MIT
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Feature spec
@@ -21,6 +21,7 @@ You write data and feature-specific fragments. You never write layout, navigatio
 section logic: the renderer owns them.
 
 ```bash
+node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" context
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" init docs/specs/<id> --id <id> --title "<title>" --definition "<one sentence>"
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" validate docs/specs/<id>
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" render docs/specs/<id>
@@ -33,8 +34,9 @@ errors to you. Without the hook, run `render` yourself.
 ## Workflow
 
 1. **Intent.** Restate what the user wants in one or two sentences. Note what is confirmed.
-2. **Look before you ask.** Read the relevant code, design system and existing specs. Find
-   existing mechanisms to reuse. Details: [references/workflow.md](references/workflow.md).
+2. **Look before you ask.** Run `context`: it lists the project kinds, parts, guide files,
+   design system and existing specs. Then read the guide files and the relevant code. Find
+   existing mechanisms to reuse. Use the project's own terms in the whole spec. Details: [references/workflow.md](references/workflow.md).
 3. **External discovery.** Find 1–3 products or sources that solve the same problem well.
    Record the specific mechanism and URL. Never invent a source.
 4. **Ask only direction-changing questions.** One at a time. Everything else becomes a
@@ -75,7 +77,7 @@ errors to you. Without the hook, run `render` yourself.
 | wording of any visible text | [references/writing.md](references/writing.md) |
 | publishing, Linear link, handoff, Superpowers | [references/publishing.md](references/publishing.md) |
 
-Complete examples from three unrelated domains: `${CLAUDE_SKILL_DIR}/assets/examples/`
+Complete examples from unrelated domains: `${CLAUDE_SKILL_DIR}/assets/examples/`
 (room booking with preview, webhook retries without UI, price import with a custom visual).
 Read one before your first spec in a session.
 
