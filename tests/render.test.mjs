@@ -59,7 +59,7 @@ test('fragment scripts are split out and wrapped as functions', () => {
 });
 
 test('invalid spec is not rendered', () => {
-  const dir = tempExample('webhook-retries', (s) => { s.modules[0].nodes.push('ghost'); });
+  const dir = tempExample('webhook-retries', (s) => { s.capabilities[0].nodes.push('ghost'); });
   const r = renderSpec(dir);
   assert.equal(r.html, null);
   assert.ok(r.errors.length);

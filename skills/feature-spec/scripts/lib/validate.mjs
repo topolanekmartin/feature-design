@@ -8,12 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { validateSchema } from './schema.mjs';
 import { buildViews, inRepo } from './code.mjs';
 import { findRoot } from './context.mjs';
-import { checkText, missingParts, normalizeText } from './text.mjs';
+import { checkText, isSplit, missingParts, normalizeText, words } from './text.mjs';
+import { checkUses, legacyWarning, normalizeCapabilities } from './capabilities.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SCHEMA_PATH = join(here, '..', '..', 'assets', 'schema', 'spec.schema.json');
 const TONES = ['base', 'new', 'changed', 'conflict', 'open', 'muted'];
-const LIMITS = { nodes: 14, nodeWords: 5, skeletonLines: 4 };
+const LIMITS = { clusterDepth: 3, nodes: 14, nodeWords: 5, skeletonLines: 4, valueWords: 10 };
 
 let schemaCache;
 function schema() {
@@ -27,21 +28,23 @@ const list = (v) => (Array.isArray(v) ? v : []);
  * @param {object} spec parsed spec.json
  * @param {{dir?: string}} opts dir enables file-existence checks
  * @returns {{errors: string[], warnings: string[], derived: object, spec: object}}
- *   spec = the input in the current text structure (old specs are converted)
+ *   spec = the input in the current structure (old specs are converted)
  */
 export function validateSpec(input, opts = {}) {
   const errors = validateSchema(schema(), input);
   const warnings = [];
   if (errors.length) return { errors, warnings, derived: emptyDerived(), spec: input };
-  const { spec, legacy } = normalizeText(input);
-  errors.push(...missingParts(spec));
+  const named = normalizeCapabilities(input);
+  const { spec, legacy } = normalizeText(named.spec);
+  errors.push(...named.errors, ...missingParts(spec));
   if (errors.length) return { errors, warnings, derived: emptyDerived(), spec };
+  if (named.legacy.length) warnings.push(legacyWarning(named.legacy));
   if (legacy.length) warnings.push(`old text format in ${legacy.join(', ')}: use "name", "value", "definition" for criteria and "preconditions", "steps", "actual", "expected" for scenarios`);
   warnings.push(...checkText(spec, legacy));
 
   const arch = spec.architecture || { clusters: [], nodes: [], edges: [] };
   const sets = {
-    modules: index(spec.modules, 'module', errors),
+    capabilities: index(spec.capabilities, 'capability', errors),
     clusters: index(arch.clusters, 'cluster', errors),
     nodes: index(arch.nodes, 'node', errors),
     edges: index(arch.edges, 'edge', errors),
@@ -55,23 +58,43 @@ export function validateSpec(input, opts = {}) {
     for (const id of list(ids)) if (!set.has(id)) errors.push(`${where}: unknown ${what} "${id}"`);
   };
 
-  for (const m of list(spec.modules)) {
-    ref(m.nodes, sets.nodes, `module ${m.id}.nodes`, 'node');
-    ref(m.edges, sets.edges, `module ${m.id}.edges`, 'edge');
-    ref(m.criteria, sets.criteria, `module ${m.id}.criteria`, 'criterion');
-    if (!list(m.nodes).length) warnings.push(`module ${m.id}: has no architecture nodes; it has no planned responsibility`);
+  const capabilities = list(spec.capabilities);
+  for (const c of capabilities) {
+    ref(c.nodes, sets.nodes, `capability ${c.id}.nodes`, 'node');
+    ref(c.edges, sets.edges, `capability ${c.id}.edges`, 'edge');
+    ref(c.criteria, sets.criteria, `capability ${c.id}.criteria`, 'criterion');
+    if (!list(c.nodes).length) warnings.push(`capability ${c.id}: has no architecture nodes; it has no planned responsibility`);
+    if (!list(c.criteria).length) warnings.push(`capability ${c.id}: has no acceptance criteria of its own; a part without them is an implementation step, not a capability`);
+    if (c.value && (isSplit(c.value) || words(c.value) > LIMITS.valueWords)) warnings.push(`capability ${c.id}: value ${isSplit(c.value) ? 'holds more than one sentence' : `has ${words(c.value)} words`}; say in one short sentence what stays usable (up to ${LIMITS.valueWords} words). The reader sees it`);
   }
+  errors.push(...checkUses(capabilities));
+  if (capabilities.length === 1) warnings.push(`capability ${capabilities[0].id}: one capability is the whole feature; remove it or leave the feature whole`);
+  const clusterSet = new Map(list(arch.clusters).map((c) => [c.id, c]));
+  for (const c of list(arch.clusters)) {
+    if (c.parent === undefined) continue;
+    if (c.parent === c.id) { errors.push(`cluster ${c.id}.parent: a cluster cannot contain itself`); continue; }
+    ref([c.parent], sets.clusters, `cluster ${c.id}.parent`, 'cluster');
+    const seen = new Set([c.id]);
+    let depth = 1;
+    for (let p = clusterSet.get(c.parent); p; p = clusterSet.get(p.parent), depth++) {
+      if (seen.has(p.id)) { errors.push(`cluster ${c.id}.parent: the clusters contain each other in a cycle`); break; }
+      seen.add(p.id);
+    }
+    if (depth > LIMITS.clusterDepth && !errors.some((e) => e.startsWith(`cluster ${c.id}.parent`))) warnings.push(`cluster ${c.id}: ${depth} levels deep; above ${LIMITS.clusterDepth} levels the diagram gets hard to read`);
+  }
+  const holdsNodes = (id, seen = new Set()) => !seen.has(id) && (seen.add(id), list(arch.nodes).some((n) => n.cluster === id) || list(arch.clusters).some((c) => c.parent === id && holdsNodes(c.id, seen)));
+  for (const c of list(arch.clusters)) if (!holdsNodes(c.id)) warnings.push(`cluster ${c.id}: has no nodes; it is not drawn`);
   for (const n of list(arch.nodes)) {
     ref([n.cluster], sets.clusters, `node ${n.id}.cluster`, 'cluster');
     ref(n.questions, sets.questions, `node ${n.id}.questions`, 'question');
-    for (const m of list(n.impl?.modules)) {
-      const where = `node ${n.id}.impl.modules`;
-      ref([m.module], sets.modules, where, 'module');
-      if (sets.modules.has(m.module) && !list(sets.modules.get(m.module).nodes).includes(n.id)) errors.push(`${where}: module ${m.module} does not list this node`);
+    for (const m of list(n.impl?.capabilities)) {
+      const where = `node ${n.id}.impl.capabilities`;
+      ref([m.capability], sets.capabilities, where, 'capability');
+      if (sets.capabilities.has(m.capability) && !list(sets.capabilities.get(m.capability).nodes).includes(n.id)) errors.push(`${where}: capability ${m.capability} does not list this node`);
     }
     if (n.name.trim().split(/\s+/).length > LIMITS.nodeWords) warnings.push(`node ${n.id}: name is longer than ${LIMITS.nodeWords} words`);
   }
-  if (list(arch.nodes).length > LIMITS.nodes) warnings.push(`architecture: ${arch.nodes.length} nodes; above ${LIMITS.nodes} the diagram gets hard to read. Group minor nodes.`);
+  if (list(arch.nodes).length > LIMITS.nodes) warnings.push(`architecture: ${arch.nodes.length} nodes; above ${LIMITS.nodes} the overview diagram gets hard to read. Group minor nodes.`);
   for (const e of list(arch.edges)) {
     ref([e.from, e.to], sets.nodes, `edge ${e.id}`, 'node');
   }
@@ -111,7 +134,7 @@ export function validateSpec(input, opts = {}) {
     else if (q.recommendation && options.length) warnings.push(`question ${q.id}: free-text "recommendation"; mark the option with "recommended" and "reason"`);
   }
   for (const d of list(spec.discovery)) {
-    ref(d.modules, sets.modules, `discovery "${d.name}".modules`, 'module');
+    ref(d.capabilities, sets.capabilities, `discovery "${d.name}".capabilities`, 'capability');
     if (d.screenshot && opts.dir && !existsSync(join(opts.dir, d.screenshot))) errors.push(`discovery "${d.name}": screenshot file not found: ${d.screenshot}`);
   }
   if (spec.preview && opts.dir && !existsSync(join(opts.dir, spec.preview.file))) {
@@ -127,18 +150,19 @@ export function validateSpec(input, opts = {}) {
   warnings.push(...code.warnings);
   checkImplementation(spec, derived, root, warnings);
 
-  if (list(spec.modules).length) {
+  if (capabilities.length) {
     for (const c of list(spec.criteria)) {
       const claimed = derived.claimed[c.id];
       const valid = derived.coverage[c.id];
       for (const m of claimed.filter((x) => !valid.includes(x))) {
-        warnings.push(`criterion ${c.id}: module ${m} claims it, but the module touches none of the criterion's nodes (${list(c.nodes).join(', ')})`);
+        warnings.push(`criterion ${c.id}: capability ${m} claims it, but the capability touches none of the criterion's nodes (${list(c.nodes).join(', ')})`);
       }
-      if (c.status === 'confirmed' && !valid.length) warnings.push(`criterion ${c.id}: confirmed, but no module covers it (shown as "!")`);
+      if (claimed.length > 1) warnings.push(`criterion ${c.id}: capabilities ${claimed.join(', ')} all claim it. A capability has its own criteria; parts that need each other for one criterion are likely implementation steps of one capability`);
+      if (c.status === 'confirmed' && !valid.length) warnings.push(`criterion ${c.id}: confirmed, but no capability delivers it (shown as "!")`);
     }
-    const inModule = new Set(list(spec.modules).flatMap((m) => list(m.nodes)));
+    const planned = new Set(capabilities.flatMap((m) => list(m.nodes)));
     for (const n of list(arch.nodes)) {
-      if (n.change !== 'reused' && !inModule.has(n.id)) warnings.push(`node ${n.id}: ${n.change} but no delivery module plans it`);
+      if (n.change !== 'reused' && !planned.has(n.id)) warnings.push(`node ${n.id}: ${n.change} but no capability plans it`);
     }
   }
   for (const c of list(spec.criteria)) {
@@ -159,9 +183,9 @@ function checkImplementation(spec, derived, root, warnings) {
     if (!n.impl && !list(n.contracts).length) warnings.push(`node ${n.id}: ${n.change}, but it has no implementation skeleton or contract`);
     else if (n.impl && size < LIMITS.skeletonLines) warnings.push(`node ${n.id}: ${size} line(s) of code is a signature, not a skeleton. Show the data source, processing, decisions and output`);
     if (n.change === 'modified' && n.impl && n.impl.before === undefined && !derived.views[`n:${n.id}`].all.diff) warnings.push(`node ${n.id}: modified, but without "before" the reader cannot see the changes`);
-    const planned = derived.modulesByNode[n.id];
-    if (n.impl && planned.length > 1 && planned.some((m) => !list(n.impl.modules).some((x) => x.module === m))) {
-      warnings.push(`node ${n.id}: modules ${planned.join(', ')} change it; without "impl.modules" each of them shows the changes of the whole feature`);
+    const planned = derived.capabilitiesByNode[n.id];
+    if (n.impl && planned.length > 1 && planned.some((m) => !list(n.impl.capabilities).some((x) => x.capability === m))) {
+      warnings.push(`node ${n.id}: capabilities ${planned.join(', ')} change it; without "impl.capabilities" each of them shows the changes of the whole feature`);
     }
   }
 }
@@ -176,18 +200,18 @@ function index(items, what, errors) {
 }
 
 function emptyDerived() {
-  return { coverage: {}, claimed: {}, marker: {}, scenariosByCriterion: {}, modulesByNode: {}, moduleEdges: {}, questionsByTarget: {}, unresolved: [], views: {}, links: {} };
+  return { coverage: {}, claimed: {}, marker: {}, scenariosByCriterion: {}, capabilitiesByNode: {}, capabilityEdges: {}, questionsByTarget: {}, unresolved: [], views: {}, links: {} };
 }
 
 /** Relationships the renderer and the handoff need. Computed here once. */
 export function derive(spec, sets) {
   const d = emptyDerived();
   const arch = spec.architecture || { nodes: [], edges: [] };
-  const modules = list(spec.modules);
-  for (const n of list(arch.nodes)) d.modulesByNode[n.id] = modules.filter((m) => list(m.nodes).includes(n.id)).map((m) => m.id);
-  for (const m of modules) {
+  const capabilities = list(spec.capabilities);
+  for (const n of list(arch.nodes)) d.capabilitiesByNode[n.id] = capabilities.filter((m) => list(m.nodes).includes(n.id)).map((m) => m.id);
+  for (const m of capabilities) {
     const own = new Set(list(m.nodes));
-    d.moduleEdges[m.id] = list(arch.edges)
+    d.capabilityEdges[m.id] = list(arch.edges)
       .filter((e) => list(m.edges).includes(e.id) || (own.has(e.from) && own.has(e.to)))
       .map((e) => e.id);
   }
@@ -198,17 +222,17 @@ export function derive(spec, sets) {
   for (const s of list(spec.symbols)) for (const q of list(s.questions)) pushUnique(d.questionsByTarget, s.id, q);
 
   for (const c of list(spec.criteria)) {
-    const claimed = modules.filter((m) => list(m.criteria).includes(c.id)).map((m) => m.id);
+    const claimed = capabilities.filter((m) => list(m.criteria).includes(c.id)).map((m) => m.id);
     const cNodes = list(c.nodes);
-    // Coverage = a claim backed by responsibility: the module plans at least
+    // Coverage = a claim backed by responsibility: the capability plans at least
     // one node where the criterion's behaviour lives. A criterion without
     // nodes cannot be checked, so the claim is accepted.
-    const valid = claimed.filter((id) => !cNodes.length || list(sets.modules.get(id).nodes).some((n) => cNodes.includes(n)));
+    const valid = claimed.filter((id) => !cNodes.length || list(sets.capabilities.get(id).nodes).some((n) => cNodes.includes(n)));
     d.claimed[c.id] = claimed;
     d.coverage[c.id] = valid;
     d.scenariosByCriterion[c.id] = list(spec.scenarios).filter((s) => list(s.criteria).includes(c.id)).map((s) => s.id);
     const open = c.status === 'open' || (d.questionsByTarget[c.id] || []).length > 0;
-    d.marker[c.id] = open ? '?' : c.status === 'confirmed' && modules.length && !valid.length ? '!' : '';
+    d.marker[c.id] = open ? '?' : c.status === 'confirmed' && capabilities.length && !valid.length ? '!' : '';
   }
   const unresolved = new Set(Object.keys(d.questionsByTarget));
   for (const c of list(spec.criteria)) if (d.marker[c.id]) unresolved.add(c.id);

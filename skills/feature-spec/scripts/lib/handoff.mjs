@@ -8,12 +8,13 @@ import { rowsToText } from './code.mjs';
 const list = (v) => (Array.isArray(v) ? v : []);
 const CHANGE = { new: '+', modified: '~', reused: '=' };
 
-export function buildHandoff(input, { moduleId, specPath, dir } = {}) {
+export function buildHandoff(input, { capabilityId, specPath, dir } = {}) {
   const { errors, derived, spec } = validateSpec(input, { dir });
   if (errors.length) throw new Error(`spec has errors; run validate first:\n- ${errors.join('\n- ')}`);
-  const modules = list(spec.modules);
-  const chosen = moduleId ? modules.filter((m) => m.id === moduleId) : modules;
-  if (moduleId && !chosen.length) throw new Error(`unknown module "${moduleId}"`);
+  const capabilities = list(spec.capabilities);
+  const chosen = capabilityId ? capabilities.filter((m) => m.id === capabilityId) : capabilities;
+  if (capabilityId && !chosen.length) throw new Error(`unknown capability "${capabilityId}"`);
+  const nameOf = new Map(capabilities.map((m) => [m.id, m.name]));
 
   const nodes = new Map(list(spec.architecture?.nodes).map((n) => [n.id, n]));
   const criteria = new Map(list(spec.criteria).map((c) => [c.id, c]));
@@ -39,7 +40,7 @@ export function buildHandoff(input, { moduleId, specPath, dir } = {}) {
     list(m.criteria).forEach((id) => scopeIds.add(id));
     list(m.criteria).forEach((id) => derived.scenariosByCriterion[id]?.forEach((s) => scopeIds.add(s)));
   }
-  if (!modules.length) {
+  if (!capabilities.length) {
     nodes.forEach((_, id) => scopeIds.add(id));
     criteria.forEach((_, id) => scopeIds.add(id));
     scenarios.forEach((_, id) => scopeIds.add(id));
@@ -61,10 +62,12 @@ export function buildHandoff(input, { moduleId, specPath, dir } = {}) {
     out.push('');
   }
 
-  const sections = modules.length ? chosen : [{ id: 'all', name: 'Entire feature', nodes: [...nodes.keys()], criteria: [...criteria.keys()] }];
+  const sections = capabilities.length ? chosen : [{ id: 'all', name: 'Entire feature', nodes: [...nodes.keys()], criteria: [...criteria.keys()] }];
   for (const m of sections) {
-    out.push(`## ${m.id === 'all' ? m.name : `Module ${m.id}: ${m.name}`}`, '');
+    out.push(`## ${m.id === 'all' ? m.name : `Capability ${m.id}: ${m.name}`}`, '');
     if (m.summary) out.push(m.summary, '');
+    if (m.value) out.push(`Value on its own: ${m.value}`, '');
+    if (list(m.uses).length) out.push(`Builds on: ${m.uses.map((id) => `${id} ${nameOf.get(id)}`).join(', ')}. Deliver ${m.uses.length > 1 ? 'them' : 'it'} first.`, '');
     out.push('### Architecture changes', '');
     for (const id of list(m.nodes)) {
       const n = nodes.get(id);
@@ -93,7 +96,7 @@ export function buildHandoff(input, { moduleId, specPath, dir } = {}) {
     for (const id of list(m.criteria)) {
       const c = criteria.get(id);
       const covered = m.id === 'all' || derived.coverage[id].includes(m.id);
-      out.push(`- ${derived.marker[id] === '?' ? '? ' : ''}**${c.id}** ${criterion(c)}${covered ? '' : ' _(claimed, but this module plans none of its nodes; confirm with the owner)_'}`);
+      out.push(`- ${derived.marker[id] === '?' ? '? ' : ''}**${c.id}** ${criterion(c)}${covered ? '' : ' _(claimed, but this capability plans none of its nodes; confirm with the owner)_'}`);
       for (const d of c.definition) out.push(`  - ${d}`);
       for (const sid of derived.scenariosByCriterion[id]) {
         const s = scenarios.get(sid);
@@ -107,8 +110,8 @@ export function buildHandoff(input, { moduleId, specPath, dir } = {}) {
   }
 
   const uncovered = [...criteria.values()].filter((c) => derived.marker[c.id] === '!');
-  if (modules.length && uncovered.length) {
-    out.push('## Confirmed criteria without a delivery module', '');
+  if (capabilities.length && uncovered.length) {
+    out.push('## Confirmed criteria without a capability', '');
     for (const c of uncovered) out.push(`- ! **${c.id}** ${criterion(c)}`, ...c.definition.map((d) => `  - ${d}`));
     out.push('');
   }

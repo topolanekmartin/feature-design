@@ -10,37 +10,55 @@
     "fidelity": "approximation",
     "basis": "the Deskly booking dialog (fictional reference app)"
   },
-  "modules": [
+  "capabilities": [
     {
-      "id": "M1",
-      "name": "Conflict check API",
-      "summary": "The server finds clashes for a requested slot.",
+      "id": "C1",
+      "name": "Clash-free bookings",
+      "summary": "The server rejects a booking that overlaps another one.",
+      "value": "Two bookings of one room never overlap.",
       "nodes": [
-        "conflicts-endpoint",
-        "booking-repo",
-        "booking-service"
+        "booking-service",
+        "booking-repo"
       ],
       "criteria": [
-        "AC-1",
         "AC-3",
         "AC-5"
       ]
     },
     {
-      "id": "M2",
-      "name": "Booking dialog warning",
-      "summary": "The dialog shows clashes and free alternatives as the user types.",
+      "id": "C2",
+      "name": "Clash warning before save",
+      "summary": "The dialog shows the clash as the user types.",
+      "value": "Staff see the clash before they save.",
+      "uses": [
+        "C1"
+      ],
       "nodes": [
         "booking-dialog",
         "use-conflicts",
-        "conflict-banner"
-      ],
-      "edges": [
-        "e-dialog-api"
+        "conflict-banner",
+        "conflicts-endpoint",
+        "booking-service"
       ],
       "criteria": [
         "AC-1",
-        "AC-2",
+        "AC-2"
+      ]
+    },
+    {
+      "id": "C3",
+      "name": "Free slot suggestions",
+      "summary": "The warning offers free slots near the requested time.",
+      "value": "Staff move to a free slot with one click.",
+      "uses": [
+        "C2"
+      ],
+      "nodes": [
+        "booking-dialog",
+        "conflict-banner",
+        "booking-service"
+      ],
+      "criteria": [
         "AC-4"
       ]
     }
@@ -76,7 +94,18 @@
         "impl": {
           "lang": "tsx",
           "code": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n  const { status, conflicts, alternatives } = useConflicts(roomId, slot);\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Book a room\">\n      <SlotPicker value={slot} onChange={setSlot} />\n      {status === 'conflict' && (\n        <ConflictBanner conflicts={conflicts} alternatives={alternatives} onPick={setSlot} />\n      )}\n      <Button disabled={status !== 'free'} onClick={() => save({ roomId, ...slot })}>Save</Button>\n    </Dialog>\n  );\n}",
-          "before": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Book a room\">\n      <SlotPicker value={slot} onChange={setSlot} />\n      <Button onClick={() => save({ roomId, ...slot })}>Save</Button>\n    </Dialog>\n  );\n}"
+          "before": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Book a room\">\n      <SlotPicker value={slot} onChange={setSlot} />\n      <Button onClick={() => save({ roomId, ...slot })}>Save</Button>\n    </Dialog>\n  );\n}",
+          "capabilities": [
+            {
+              "capability": "C2",
+              "code": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n  const { status, conflicts } = useConflicts(roomId, slot);\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Book a room\">\n      <SlotPicker value={slot} onChange={setSlot} />\n      {status === 'conflict' && (\n        <ConflictBanner conflicts={conflicts} />\n      )}\n      <Button disabled={status !== 'free'} onClick={() => save({ roomId, ...slot })}>Save</Button>\n    </Dialog>\n  );\n}"
+            },
+            {
+              "capability": "C3",
+              "code": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n  const { status, conflicts, alternatives } = useConflicts(roomId, slot);\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Book a room\">\n      <SlotPicker value={slot} onChange={setSlot} />\n      {status === 'conflict' && (\n        <ConflictBanner conflicts={conflicts} alternatives={alternatives} onPick={setSlot} />\n      )}\n      <Button disabled={status !== 'free'} onClick={() => save({ roomId, ...slot })}>Save</Button>\n    </Dialog>\n  );\n}",
+              "before": "export function BookingDialog({ roomId, onSaved }: Props) {\n  const [slot, setSlot] = useState<Slot>(defaultSlot());\n  const { status, conflicts } = useConflicts(roomId, slot);\n  const save = useSaveBooking(onSaved);\n\n  return (\n    <Dialog title=\"Book a room\">\n      <SlotPicker value={slot} onChange={setSlot} />\n      {status === 'conflict' && (\n        <ConflictBanner conflicts={conflicts} />\n      )}\n      <Button disabled={status !== 'free'} onClick={() => save({ roomId, ...slot })}>Save</Button>\n    </Dialog>\n  );\n}"
+            }
+          ]
         }
       },
       {
@@ -100,10 +129,21 @@
         "cluster": "web",
         "change": "new",
         "path": "apps/web/src/bookings/ConflictBanner.tsx",
-        "summary": "Lists the clash and up to three free alternatives.",
+        "summary": "Lists the clash, then up to three free slots.",
         "impl": {
           "lang": "tsx",
-          "code": "export function ConflictBanner({ conflicts, alternatives, onPick }: ConflictBannerProps) {\n  const first = conflicts[0];\n  return (\n    <Alert>\n      <p>{formatSlot(first)} · {first.ownerName}</p>\n      {alternatives.slice(0, 3).map((slot) => (\n        <Button key={slot.start.toISOString()} onClick={() => onPick(slot)}>\n          {formatSlot(slot)}\n        </Button>\n      ))}\n    </Alert>\n  );\n}"
+          "code": "export function ConflictBanner({ conflicts, alternatives, onPick }: ConflictBannerProps) {\n  const first = conflicts[0];\n  return (\n    <Alert>\n      <p>{formatSlot(first)} · {first.ownerName}</p>\n      {alternatives.slice(0, 3).map((slot) => (\n        <Button key={slot.start.toISOString()} onClick={() => onPick(slot)}>\n          {formatSlot(slot)}\n        </Button>\n      ))}\n    </Alert>\n  );\n}",
+          "capabilities": [
+            {
+              "capability": "C2",
+              "code": "export function ConflictBanner({ conflicts }: ConflictBannerProps) {\n  const first = conflicts[0];\n  return (\n    <Alert>\n      <p>{formatSlot(first)} · {first.ownerName}</p>\n    </Alert>\n  );\n}"
+            },
+            {
+              "capability": "C3",
+              "code": "export function ConflictBanner({ conflicts, alternatives, onPick }: ConflictBannerProps) {\n  const first = conflicts[0];\n  return (\n    <Alert>\n      <p>{formatSlot(first)} · {first.ownerName}</p>\n      {alternatives.slice(0, 3).map((slot) => (\n        <Button key={slot.start.toISOString()} onClick={() => onPick(slot)}>\n          {formatSlot(slot)}\n        </Button>\n      ))}\n    </Alert>\n  );\n}",
+              "before": "export function ConflictBanner({ conflicts }: ConflictBannerProps) {\n  const first = conflicts[0];\n  return (\n    <Alert>\n      <p>{formatSlot(first)} · {first.ownerName}</p>\n    </Alert>\n  );\n}"
+            }
+          ]
         }
       },
       {
@@ -135,11 +175,27 @@
         "cluster": "api",
         "change": "modified",
         "path": "services/bookings/src/BookingService.ts",
-        "summary": "Adds findConflicts. create() rejects a clash with 409.",
+        "summary": "create() rejects a clash with 409. findConflicts returns the clashes and the free slots.",
         "impl": {
           "lang": "ts",
           "code": "export class BookingService {\n  async findConflicts(roomId: RoomId, slot: Slot): Promise<ConflictResult> {\n    const conflicts = await this.repo.overlapping(roomId, slot);\n    const alternatives = conflicts.length ? await this.freeSlotsNear(roomId, slot, 3) : [];\n    return { conflicts, alternatives };\n  }\n\n  async create(input: NewBooking): Promise<Booking> {\n    const conflicts = await this.repo.overlapping(input.roomId, input);\n    if (conflicts.length) throw new ConflictError(conflicts);\n    return this.repo.insert(input);\n  }\n}",
-          "before": "export class BookingService {\n  async create(input: NewBooking): Promise<Booking> {\n    return this.repo.insert(input);\n  }\n}"
+          "before": "export class BookingService {\n  async create(input: NewBooking): Promise<Booking> {\n    return this.repo.insert(input);\n  }\n}",
+          "capabilities": [
+            {
+              "capability": "C1",
+              "code": "export class BookingService {\n  async create(input: NewBooking): Promise<Booking> {\n    const conflicts = await this.repo.overlapping(input.roomId, input);\n    if (conflicts.length) throw new ConflictError(conflicts);\n    return this.repo.insert(input);\n  }\n}"
+            },
+            {
+              "capability": "C2",
+              "code": "export class BookingService {\n  async findConflicts(roomId: RoomId, slot: Slot): Promise<ConflictResult> {\n    const conflicts = await this.repo.overlapping(roomId, slot);\n    return { conflicts };\n  }\n\n  async create(input: NewBooking): Promise<Booking> {\n    const conflicts = await this.repo.overlapping(input.roomId, input);\n    if (conflicts.length) throw new ConflictError(conflicts);\n    return this.repo.insert(input);\n  }\n}",
+              "before": "export class BookingService {\n  async create(input: NewBooking): Promise<Booking> {\n    const conflicts = await this.repo.overlapping(input.roomId, input);\n    if (conflicts.length) throw new ConflictError(conflicts);\n    return this.repo.insert(input);\n  }\n}"
+            },
+            {
+              "capability": "C3",
+              "code": "export class BookingService {\n  async findConflicts(roomId: RoomId, slot: Slot): Promise<ConflictResult> {\n    const conflicts = await this.repo.overlapping(roomId, slot);\n    const alternatives = conflicts.length ? await this.freeSlotsNear(roomId, slot, 3) : [];\n    return { conflicts, alternatives };\n  }\n\n  async create(input: NewBooking): Promise<Booking> {\n    const conflicts = await this.repo.overlapping(input.roomId, input);\n    if (conflicts.length) throw new ConflictError(conflicts);\n    return this.repo.insert(input);\n  }\n}",
+              "before": "export class BookingService {\n  async findConflicts(roomId: RoomId, slot: Slot): Promise<ConflictResult> {\n    const conflicts = await this.repo.overlapping(roomId, slot);\n    return { conflicts };\n  }\n\n  async create(input: NewBooking): Promise<Booking> {\n    const conflicts = await this.repo.overlapping(input.roomId, input);\n    if (conflicts.length) throw new ConflictError(conflicts);\n    return this.repo.insert(input);\n  }\n}"
+            }
+          ]
         }
       },
       {
@@ -863,16 +919,16 @@
     {
       "name": "Google Calendar",
       "mechanism": "\"Find a time\" shows busy blocks of every attendee on one shared time axis.",
-      "modules": [
-        "M2"
+      "capabilities": [
+        "C2"
       ],
       "url": "https://support.google.com/calendar/answer/37161"
     },
     {
       "name": "PostgreSQL exclusion constraints",
       "mechanism": "EXCLUDE USING gist with tstzrange && makes concurrent overlapping inserts fail in the database.",
-      "modules": [
-        "M1"
+      "capabilities": [
+        "C1"
       ],
       "url": "https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT"
     }

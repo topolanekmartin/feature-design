@@ -1,0 +1,16 @@
+{
+  "name": "elkjs",
+  "version": "0.12.2",
+  "license": "EPL-2.0",
+  "file": "elk.bundled.js",
+  "sha256": "f17e0d78eb2b7262907c4503376399f75a4c6e78cfbc6ad677c94a3def5cd54c",
+  "origin": {
+    "tarball": "https://registry.npmjs.org/elkjs/-/elkjs-0.12.2.tgz",
+    "integrity": "sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==",
+    "path": "package/lib/elk.bundled.js"
+  },
+  "source": {
+    "elkjs": "https://github.com/kieler/elkjs/tree/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d",
+    "elk": "https://github.com/eclipse-elk/elk/tree/v0.12.2"
+  }
+}

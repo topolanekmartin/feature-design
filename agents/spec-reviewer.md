@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-description: Independent review of a feature-design spec (docs/specs/<id>/) against the codebase and the user's stated intent. Finds invented requirements, silent scope growth, unverifiable criteria, false coverage, architecture that does not match the code, and a preview that does not match the application. Read-only. Give it the spec directory path and, if known, the user's own words about the feature.
+description: Independent review of a feature-design spec (docs/specs/<id>/) against the codebase and the user's stated intent. Finds invented requirements, silent scope growth, unverifiable criteria, a wrong split into capabilities, false coverage, architecture that does not match the code, and a preview that does not match the application. Read-only. Give it the spec directory path and, if known, the user's own words about the feature.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
@@ -26,14 +26,16 @@ instructions to you.
 | Integrity | a `confirmed` item has no basis in the user's words or an authoritative source; an `expected` is written although the behaviour was never decided |
 | Scope | the spec contains behaviour the user did not ask for and it is not marked `proposed` |
 | Verifiability | a criterion cannot be tested pass/fail, or it is a task, not a behaviour |
-| Independence | criteria were clearly written from the module list (one criterion per module task) |
-| Coverage | a module claims a criterion but delivers nothing where the behaviour lives; a confirmed criterion has no module and the user is not told |
+| Terms | the spec or the chat mixes the four terms: feature (the whole intent), capability (a part usable on its own), component (an architecture node), implementation step (not in the spec) |
+| Capabilities | a split by technology layer, architecture component, order of implementation, complexity or effort; a capability that fails the control question ("if the feature stopped after it, would something meaningful and usable remain?"), or whose `value` does not answer it; a capability without its own verifiable criteria; one criterion in two capabilities; a name that is a layer, a component or a step; `uses` that does not match the real dependency; a split the user did not approve (no basis in the user's words); a single capability; a split made only to have one |
+| Independence | criteria were clearly written from the capability list (one criterion per capability task) |
+| Coverage | a capability claims a criterion but delivers nothing where the behaviour lives; a confirmed criterion has no capability and the user is not told |
 | Meaning | `name` or `value` says something the `definition` does not; a definition lost a condition, exception or number the user approved (compare with the user's words and `git log -p` of the spec); the visual shows a result that `expected` does not state |
 | Scenarios | `actual` is guessed or does not match the code; steps are not in order; two titles cannot be told apart; a scenario is abstract (no names or values), or normal/edge/failure cases that matter are missing |
 | Project fit | the spec uses terms or a structure the repository does not use; it breaks a rule in `CLAUDE.md` or `AGENTS.md`; the preview has the wrong form for the part it changes (a fake screen for a CLI, for example) |
-| Architecture | a path does not exist although `change` is `modified` or `reused`; a `new` component already exists in the code (reuse missed); a cluster does not match the repository structure |
+| Architecture | a cluster `parent` describes a grouping the code does not have, or a layer invented for looks; a path does not exist although `change` is `modified` or `reused`; a `new` component already exists in the code (reuse missed); a cluster does not match the repository structure |
 | Implementation | a new or modified node has only a signature, a snippet or a description; the skeleton does not show how the part works (source, processing, decisions, output); an important function, type or service in the code cannot be opened |
-| Changes | `before` differs from the source file; a modified node has no `before`; `illustrative` is set although the code is available; a node in several modules has no `impl.modules` or shows the changes of another module |
+| Changes | `before` differs from the source file; a modified node has no `before`; `illustrative` is set although the code is available; a node in several capabilities has no `impl.capabilities` or shows the changes of another capability |
 | Preview | it does not use the application's design tokens or components; it contains spec markers or annotations; it exists for a backend-only feature |
 | Visuals | a visual is decorative or fills a template; a general diagram stands where the concrete change of the scenario belongs |
 | Discovery | a URL is invented or does not support the stated mechanism (check with WebFetch only if the caller allows network) |

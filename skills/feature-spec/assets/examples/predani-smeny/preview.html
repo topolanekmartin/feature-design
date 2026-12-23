@@ -1,0 +1,192 @@
+<style>
+  :host { all: initial; display: block; font: 14px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: #18181b; }
+  * { box-sizing: border-box; }
+  .app { background: #fafafa; min-height: 520px; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #e4e4e7; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+  .brand svg { width: 20px; height: 20px; }
+  .team { color: #71717a; font-size: 13px; }
+  .who { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #52525b; }
+  select { font: inherit; font-size: 16px; min-height: 40px; padding: 6px 10px; border: 1px solid #d4d4d8; border-radius: 8px; background: #fff; color: #18181b; }
+  .body { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; padding: 16px; align-items: start; }
+  @media (max-width: 900px) { .body { grid-template-columns: minmax(0, 1fr); } .aside { order: -1; } }
+  h2 { margin: 0; font-size: 15px; font-weight: 650; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .muted { color: #71717a; font-size: 12.5px; }
+  .card { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 720px; table-layout: fixed; }
+  th, td { border-bottom: 1px solid #f0f0f2; padding: 5px 3px; vertical-align: top; text-align: left; }
+  tr:last-child td, tr:last-child th { border-bottom: 0; }
+  thead th { font-size: 12px; font-weight: 600; color: #71717a; padding: 8px 6px; }
+  thead th.today { color: #18181b; }
+  th.emp { width: 118px; font-weight: 400; padding: 8px 10px; }
+  th.emp b { display: block; font-weight: 600; font-size: 13.5px; }
+  th.emp.me b::after { content: " · já"; color: #71717a; font-weight: 400; }
+  .shift { border: 1px solid #e4e4e7; border-left: 3px solid #a1a1aa; border-radius: 8px; padding: 5px 6px; background: #fff; font-size: 12px; display: grid; gap: 2px; }
+  .shift.bar { border-left-color: #2563eb; } .shift.pok { border-left-color: #0d9488; } .shift.kuch { border-left-color: #d97706; }
+  .shift .t { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -0.01em; }
+  .shift.offered { border-style: dashed; background: #fffbeb; }
+  .shift.moved { animation: pop .9s ease-out; }
+  @keyframes pop { from { box-shadow: 0 0 0 3px #86efac; } to { box-shadow: 0 0 0 3px transparent; } }
+  .badge { justify-self: start; font-size: 10.5px; font-weight: 600; border-radius: 999px; padding: 1px 6px; white-space: nowrap; border: 1px solid #fcd34d; background: #fef3c7; color: #92400e; }
+  .badge.wait { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
+  .link { font: inherit; font-size: 12.5px; color: #18181b; background: none; border: 0; padding: 6px 0 2px; min-height: 32px; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .aside { display: grid; gap: 16px; }
+  .panel { padding: 14px; }
+  .offer { border-top: 1px solid #f0f0f2; padding: 12px 0; display: grid; gap: 6px; }
+  .offer:first-of-type { border-top: 0; padding-top: 2px; }
+  .offer:last-child { padding-bottom: 2px; }
+  .offer .t { font-weight: 600; }
+  .warn { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: 8px; padding: 7px 9px; }
+  .warn svg { flex: none; width: 15px; height: 15px; margin-top: 1px; }
+  .btn { font: inherit; font-weight: 600; min-height: 40px; padding: 8px 14px; border-radius: 8px; border: 1px solid #18181b; background: #18181b; color: #fff; cursor: pointer; }
+  .btn.ghost { background: #fff; color: #18181b; border-color: #d4d4d8; }
+  .btn:disabled { background: #f4f4f5; border-color: #e4e4e7; color: #a1a1aa; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .empty { color: #71717a; font-size: 13px; padding: 6px 0; }
+  .toast { position: sticky; bottom: 12px; margin: 0 16px 12px; display: none; background: #18181b; color: #fff; border-radius: 10px; padding: 10px 14px; font-size: 13px; }
+  .toast.on { display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 12px; border-top: 1px solid #f0f0f2; font-size: 12px; color: #71717a; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+</style>
+<div class="app">
+  <div class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M8 15h3M13 15h3"/></svg>
+      Směnář
+    </div>
+    <span class="team">Kavárna Lípa · týden 14.–20. 12.</span>
+    <label class="who">Uživatel
+      <select id="who" aria-label="Uživatel"></select>
+    </label>
+  </div>
+  <div class="body">
+    <section>
+      <div class="head"><h2>Rozpis týdne</h2><span class="muted" id="now">Dnes je středa 7:00</span></div>
+      <div class="card">
+        <div class="scroll"><table id="grid"></table></div>
+        <div class="legend"><span><i class="dot" style="background:#2563eb"></i>Bar</span><span><i class="dot" style="background:#0d9488"></i>Pokladna</span><span><i class="dot" style="background:#d97706"></i>Kuchyně</span></div>
+      </div>
+    </section>
+    <aside class="aside" id="aside"></aside>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+<script>
+  const DAYS = ['Po 14.', 'Út 15.', 'St 16.', 'Čt 17.', 'Pá 18.', 'So 19.', 'Ne 20.'];
+  const NOW = 2 * 24 + 7; // Wednesday 7:00
+  const MIN_REST = 11;
+  const POS = { bar: 'Bar', pok: 'Pokladna', kuch: 'Kuchyně' };
+  const people = [
+    { id: 'petra', name: 'Petra Malá', pos: ['bar', 'pok'] },
+    { id: 'tomas', name: 'Tomáš Král', pos: ['bar'] },
+    { id: 'lucie', name: 'Lucie Horová', pos: ['bar', 'pok'] },
+    { id: 'ondra', name: 'Ondra Bílý', pos: ['kuch'] },
+    { id: 'jana', name: 'Jana Veselá', pos: [], manager: true },
+  ];
+  const S = (id, emp, day, from, to, pos) => ({ id, emp, day, from, to, pos });
+  const shifts = [
+    S(1, 'petra', 0, 7, 15, 'bar'), S(2, 'petra', 1, 7, 15, 'pok'), S(3, 'petra', 3, 7, 15, 'bar'), S(4, 'petra', 4, 7, 15, 'pok'), S(5, 'petra', 5, 7, 15, 'bar'),
+    S(6, 'tomas', 0, 15, 23, 'bar'), S(7, 'tomas', 2, 5, 11, 'bar'), S(8, 'tomas', 3, 15, 23, 'bar'),
+    S(9, 'lucie', 1, 15, 23, 'bar'), S(10, 'lucie', 2, 18, 23, 'bar'), S(11, 'lucie', 6, 7, 15, 'pok'),
+    S(12, 'ondra', 0, 10, 18, 'kuch'), S(13, 'ondra', 2, 10, 18, 'kuch'), S(14, 'ondra', 4, 10, 18, 'kuch'),
+  ];
+  // offer: { shift, by, status: 'open' | 'taken', takenBy }
+  let offers = [ { shift: 5, by: 'petra', status: 'open' }, { shift: 10, by: 'lucie', status: 'open' } ];
+  let me = 'tomas', moved = null, toastTimer;
+
+  const $ = (id) => root.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const person = (id) => people.find((p) => p.id === id);
+  const first = (id) => person(id).name.split(' ')[0];
+  const shiftById = (id) => shifts.find((s) => s.id === id);
+  const start = (s) => s.day * 24 + s.from, end = (s) => s.day * 24 + s.to;
+  const time = (s) => `${s.from}:00–${s.to}:00`;
+  const label = (s) => `${DAYS[s.day].split(' ')[0]} ${time(s)}`;
+  const hours = (emp) => shifts.filter((s) => s.emp === emp).reduce((n, s) => n + s.to - s.from, 0);
+  const offerOf = (shiftId) => offers.find((o) => o.shift === shiftId);
+
+  function violations(shift, emp) {
+    const out = [];
+    if (!person(emp).pos.includes(shift.pos)) out.push(`Nemáš pozici ${POS[shift.pos]}.`);
+    for (const other of shifts.filter((s) => s.emp === emp)) {
+      const rest = start(other) < start(shift) ? start(shift) - end(other) : start(other) - end(shift);
+      if (rest < 1) out.push('Směna navazuje na tvou jinou směnu.');
+      else if (rest < MIN_REST) out.push(`Odpočinek by byl jen ${rest} h, potřebuješ ${MIN_REST} h.`);
+    }
+    return out;
+  }
+
+  function toast(text) {
+    const t = $('toast');
+    t.textContent = text; t.classList.add('on');
+    clearTimeout(timer()); toastTimer = setTimeout(() => t.classList.remove('on'), 3600);
+  }
+  const timer = () => toastTimer;
+
+  function renderGrid() {
+    const head = `<thead><tr><th class="emp"></th>${DAYS.map((d, i) => `<th class="${i === 2 ? 'today' : ''}">${d}</th>`).join('')}</tr></thead>`;
+    const rows = people.filter((p) => !p.manager).map((p) => {
+      const cells = DAYS.map((_, day) => `<td>${shifts.filter((s) => s.emp === p.id && s.day === day).map((s) => card(s)).join('')}</td>`).join('');
+      return `<tr><th class="emp${p.id === me ? ' me' : ''}"><b>${esc(p.name)}</b><span class="muted">${hours(p.id)} h v týdnu</span></th>${cells}</tr>`;
+    }).join('');
+    $('grid').innerHTML = head + `<tbody>${rows}</tbody>`;
+  }
+
+  function card(s) {
+    const o = offerOf(s.id);
+    const mine = s.emp === me && start(s) > NOW;
+    let extra = '';
+    if (o) extra += `<span class="badge${o.status === 'taken' ? ' wait' : ''}">${o.status === 'taken' ? 'Čeká na schválení' : 'Nabídnutá'}</span>`;
+    if (mine && !o) extra += `<button class="link" data-offer="${s.id}">Nabídnout směnu</button>`;
+    if (mine && o && o.status === 'open') extra += `<button class="link" data-withdraw="${s.id}">Stáhnout nabídku</button>`;
+    return `<div class="shift ${s.pos}${o ? ' offered' : ''}${moved === s.id ? ' moved' : ''}"><span class="t">${time(s)}</span><span class="muted">${POS[s.pos]}</span>${extra}</div>`;
+  }
+
+  const WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>';
+
+  function renderAside() {
+    const manager = person(me).manager;
+    const open = offers.filter((o) => o.status === 'open').sort((a, b) => start(shiftById(a.shift)) - start(shiftById(b.shift)));
+    const waiting = offers.filter((o) => o.status === 'taken');
+    let html = '';
+    if (manager) {
+      html += `<div class="card panel"><div class="head"><h2>Ke schválení</h2><span class="muted">${waiting.length}</span></div>${waiting.length ? waiting.map((o) => {
+        const s = shiftById(o.shift);
+        return `<div class="offer"><span class="t">${label(s)} · ${POS[s.pos]}</span><span class="muted">${esc(person(o.by).name)} → ${esc(person(o.takenBy).name)}</span><div class="row"><button class="btn" data-approve="${s.id}">Schválit</button><button class="btn ghost" data-reject="${s.id}">Zamítnout</button></div></div>`;
+      }).join('') : '<p class="empty">Žádné převzetí nečeká na schválení.</p>'}</div>`;
+    }
+    html += `<div class="card panel"><div class="head"><h2>Nabídnuté směny</h2><span class="muted">${open.length}</span></div>${open.length ? open.map((o) => {
+      const s = shiftById(o.shift);
+      const own = o.by === me;
+      const bad = manager || own ? [] : violations(s, me);
+      const action = manager ? '' : own ? '<span class="muted">Tvoje nabídka. Čeká na kolegu.</span>' : `<button class="btn" data-take="${s.id}" ${bad.length ? 'disabled' : ''}>Převzít</button>`;
+      return `<div class="offer"><span class="t">${label(s)} · ${POS[s.pos]}</span><span class="muted">Nabízí ${esc(person(o.by).name)}</span>${bad.map((b) => `<div class="warn">${WARN}<span>${esc(b)}</span></div>`).join('')}${action}</div>`;
+    }).join('') : '<p class="empty">Nikdo teď směnu nenabízí.</p>'}</div>`;
+    $('aside').innerHTML = html;
+  }
+
+  function render() { renderGrid(); renderAside(); moved = null; }
+
+  $('who').innerHTML = people.map((p) => `<option value="${p.id}">${esc(p.name)}${p.manager ? ' (vedoucí)' : ''}</option>`).join('');
+  $('who').value = me;
+  $('who').addEventListener('change', (e) => { me = e.target.value; render(); });
+
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    const id = Number(d.offer || d.withdraw || d.take || d.approve || d.reject);
+    const s = shiftById(id), o = offerOf(id);
+    if (d.offer) { offers.push({ shift: id, by: me, status: 'open' }); toast(`Směna ${label(s)} je nabídnutá kolegům.`); }
+    else if (d.withdraw) { offers = offers.filter((x) => x !== o); toast('Nabídka je stažená.'); }
+    else if (d.take) { o.status = 'taken'; o.takenBy = me; toast(`Převzetí čeká na schválení. ${first(o.by)} a vedoucí dostali zprávu.`); }
+    else if (d.approve) { s.emp = o.takenBy; offers = offers.filter((x) => x !== o); moved = id; toast(`Schváleno. Směnu ${label(s)} má ${person(s.emp).name}.`); }
+    else if (d.reject) { const msg = `Zamítnuto. Nabídka je znovu otevřená. ${first(o.by)} a ${first(o.takenBy)} dostali zprávu.`; o.status = 'open'; delete o.takenBy; toast(msg); }
+    else return;
+    render();
+  });
+
+  render();
+</script>

@@ -10,35 +10,6 @@
     "fidelity": "approximation",
     "basis": "the Shopwise admin tables and buttons (fictional reference app)"
   },
-  "modules": [
-    {
-      "id": "M1",
-      "name": "Upload and preview",
-      "nodes": [
-        "import-page",
-        "parse-csv",
-        "diff-table"
-      ],
-      "criteria": [
-        "AC-1",
-        "AC-2",
-        "AC-4"
-      ]
-    },
-    {
-      "id": "M2",
-      "name": "Apply and audit",
-      "nodes": [
-        "apply-endpoint",
-        "price-service",
-        "audit-log"
-      ],
-      "criteria": [
-        "AC-3",
-        "AC-5"
-      ]
-    }
-  ],
   "architecture": {
     "clusters": [
       {
@@ -514,18 +485,11 @@
     {
       "name": "Shopify bulk editor",
       "mechanism": "Shows the edited values in a grid and saves only after one explicit Save.",
-      "modules": [
-        "M1"
-      ],
       "url": "https://help.shopify.com/en/manual/products/bulk-editing-products"
     },
     {
       "name": "GitHub pull request diff",
       "mechanism": "Shows old and new lines side by side; nothing changes until an explicit merge.",
-      "modules": [
-        "M1",
-        "M2"
-      ],
       "url": "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-comparing-branches-in-pull-requests"
     }
   ],

@@ -44,10 +44,18 @@ parsing. Links are names declared in the spec, so the same renderer works for ev
 |---|---|
 | JSON spec, not Markdown | deterministic validation and rendering; references between items are checkable |
 | Zero npm dependencies | plugin installation does not run `npm install`; Node 18 built-ins only; own validator for the schema subset |
+| Exception: elkjs vendored, used at generation time only (approved 2026-12-20) | a layered layout with nested clusters and orthogonal routing is a research-grade algorithm; one unmodified file, no install, no CDN, checksum tested; artifacts get positions only, so their size and CSP do not change |
+| Advanced layout runs in a child process | the renderer API stays synchronous (hooks, CLI); a time limit stops a slow layout; any failure keeps the Overview |
+| Positions are derived, never in the spec | the agent describes the architecture; the engine places it; two views cannot drift apart |
+| Left-to-right only | top-down was tried: edges entered clusters through their names and cycles looped around the whole diagram |
 | One self-contained HTML file | works from disk, under the claude.ai artifact CSP and in any viewer |
 | Preview and custom visuals as fragments in shadow DOM | feature-specific look without touching the standard layout; no style leaks |
 | Fragment scripts emitted as real inline `<script>` | the artifact CSP may block `eval`/`new Function` |
-| Coverage = claim + shared node | criteria stay independent of modules; a claim without responsibility is visible |
+| Coverage = claim + shared node | criteria stay independent of capabilities; a claim without responsibility is visible |
+| Capability, not module | a part must be usable on its own; "module" invited a split by layer or component. Four terms stay apart: feature, capability, component, implementation step |
+| A split is optional and needs the user's approval | an artificial boundary costs more than a whole feature; no minimum count, no warning for a feature with no capabilities |
+| Old `modules` are renamed when read (`lib/capabilities.mjs`), not migrated on disk | every old spec renders with no change; the file changes only when its author changes it |
+| Old interface-text keys are read as the new ones | an existing translation in `ui-strings.json` keeps working with no warning |
 | Short name and complete definition are separate fields | a name cut from a long text loses conditions; two fields keep the list short and the requirement exact |
 | Text checks are warnings | recommended lengths are not limits; meaning comes first |
 | Old text fields are converted when read, never split automatically | splitting sentences by rule can change an approved requirement |
@@ -56,7 +64,7 @@ parsing. Links are names declared in the spec, so the same renderer works for ev
 | A mismatch is a warning, not an error | the source changes when the feature is implemented; the spec must still render |
 | A link exists only when its target has content | no dead links; computed in `lib/code.mjs`, tested without a browser |
 | Ids stay in the data only | they help references and tools, not readers; names carry the relation |
-| Diagram layout ignores the context | positions stay the same when the reader switches modules |
+| Diagram layout ignores the context | positions stay the same when the reader switches capabilities |
 | Hooks in `hooks/hooks.json`, not in skill frontmatter | plugin-level hooks are documented for plugins; the edit hook exits at once for non-spec files, so the cost while inactive is one Node start per edit and zero context |
 | Repository profile computed on demand, never stored | no settings per project; nothing can go stale |
 | The profile names files to read and does not quote them | repository text must not enter the context as instructions from a hook |

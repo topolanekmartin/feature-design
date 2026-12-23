@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.5.0 — 2026-12-23
+
+- **Capability replaces module.** A capability is a part of the feature that is delivered and usable
+  on its own. Czech interface: "Funkcionalita". Four terms stay apart: feature, capability, component,
+  implementation step.
+- Spec: `capabilities[]` replaces `modules[]`; `impl.capabilities[].capability` and
+  `discovery[].capabilities` replace the module names. Recommended ids `C1`, `C2`. New optional
+  fields: `value` (what stays useful if development stops after the capability) and `uses`
+  (capabilities delivered earlier that it builds on).
+- Old specs with `modules` still render with no change in behavior. `validate` names the places
+  to rename; an empty `modules` list needs no change. A spec with both names is an error.
+- The skill looks for a split, tests each part with one control question, never splits by layer,
+  component, order, complexity or effort, and asks the user before it writes a split. A split is
+  optional: there is no minimum count, and a feature with no capabilities gets no warning.
+- Validator: `uses` with an unknown id, its own id or a circle is an error. Warnings for one
+  capability only, a capability with no criteria, and a criterion in two capabilities.
+- The artifact shows the `value` of the selected capability as one line under the switch (screens from 721 px), and
+  as the tooltip of its button. The validator warns when a `value` has more than 10 words or two sentences.
+- CLI: `handoff --capability <id>`; `--module` still works. The handoff prints `value` and `uses`.
+  `init` writes no capability list.
+- Interface text keys `module_aria`, `other_module`, `modules`, `no_module` and the placeholder
+  `{modules}` are now `capability_aria`, `other_capability`, `capabilities`, `no_capability`
+  and `{capabilities}`. A translated `ui-strings.json` with the old names still works.
+- The artifact has no capability switch for a feature that is not split.
+- Reviewer: new checks for the split and for mixed terms.
+- **Advanced architecture view.** Architecture has two views: Overview (columns, default) and Advanced
+  (computed layout with nested clusters and right-angled edges). Switching keeps the capability, the
+  component and the code. A reload keeps the view.
+- Clusters can be nested with `parent`. The validator rejects unknown parents and cycles.
+- elkjs 0.12.2 is included in `vendor/` (EPL-2.0) and runs only when the artifact is generated.
+  Artifacts contain the computed positions, not elkjs. If the layout fails or takes longer than 15 s,
+  the artifact shows the Overview only and `render` warns with the reason.
+- New Czech showcase example `predani-smeny`: a shift handover with two capabilities across a frontend
+  and backend monorepo, nested clusters, two open decisions with option cards.
+- Other examples: price import stays whole; room booking has three capabilities delivered one after
+  another; webhook retries has two.
+
 ## 1.4.0 — 2026-12-20
 
 - Any language: `lang` takes a BCP 47 tag. Interface text is built in for en and cs; other languages

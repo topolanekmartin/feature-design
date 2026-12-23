@@ -24,7 +24,7 @@ test('manifests parse and agree', () => {
   assert.equal(market.plugins[0].name, plugin.name);
   assert.equal(market.plugins[0].source, './');
   assert.equal(pkg.version, plugin.version);
-  assert.equal(pkg.dependencies, undefined, 'no runtime dependencies');
+  assert.equal(pkg.dependencies, undefined, 'no runtime dependencies: third-party code is vendored');
 });
 
 test('skill follows the Agent Skills naming and length rules', () => {

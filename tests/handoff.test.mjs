@@ -3,34 +3,35 @@ import assert from 'node:assert/strict';
 import { buildHandoff } from '../skills/feature-spec/scripts/lib/handoff.mjs';
 import { loadExample } from './helpers.mjs';
 
-test('module handoff lists changes, criteria, scenarios and blockers', () => {
-  const md = buildHandoff(loadExample('room-booking-conflicts'), { moduleId: 'M2', specPath: 'docs/specs/room-booking-conflicts/spec.json' });
+test('capability handoff lists changes, criteria, scenarios and blockers', () => {
+  const md = buildHandoff(loadExample('room-booking-conflicts'), { capabilityId: 'C2', specPath: 'docs/specs/room-booking-conflicts/spec.json' });
   assert.match(md, /^# Implementation handoff: Room booking conflicts/);
-  assert.match(md, /## Module M2: Booking dialog warning/);
+  assert.match(md, /## Capability C2: Clash warning before save/);
   assert.match(md, /`\+` \*\*useConflicts\*\*/);
   assert.match(md, /\*\*AC-2\*\*/);
   assert.match(md, /- Preconditions\n\s+- Room Orion is busy/);
   assert.match(md, /## Open questions that block this scope/);
-  assert.match(md, /\*\*Q-2\*\*/); // affects use-conflicts, an M2 node
-  assert.doesNotMatch(md, /## Module M1/);
+  assert.match(md, /\*\*Q-2\*\*/); // affects use-conflicts, a C2 node
+  assert.doesNotMatch(md, /## Capability C1/);
+  assert.doesNotMatch(md, /Module/);
   assert.match(md, /superpowers:writing-plans/);
 });
 
-test('full handoff lists confirmed criteria without a module', () => {
+test('full handoff lists confirmed criteria without a capability', () => {
   const md = buildHandoff(loadExample('room-booking-conflicts'));
-  assert.match(md, /## Confirmed criteria without a delivery module/);
+  assert.match(md, /## Confirmed criteria without a capability/);
   assert.match(md, /! \*\*AC-7\*\*/);
 });
 
 test('undecided outcomes stay undecided', () => {
   const md = buildHandoff(loadExample('webhook-retries'));
-  assert.ok(!md.includes('S-4')); // AC-6 is in no module, so its scenario is not in scope
-  const md2 = buildHandoff(loadExample('price-import'), { moduleId: 'M1' });
+  assert.ok(!md.includes('S-4')); // AC-6 is in no capability, so its scenario is not in scope
+  const md2 = buildHandoff(loadExample('price-import'));
   assert.match(md2, /- Expected behavior\n\s+- \? not decided/);
 });
 
-test('unknown module is an error', () => {
-  assert.throws(() => buildHandoff(loadExample('price-import'), { moduleId: 'M9' }), /unknown module/);
+test('unknown capability is an error', () => {
+  assert.throws(() => buildHandoff(loadExample('webhook-retries'), { capabilityId: 'C9' }), /unknown capability "C9"/);
 });
 
 test('handoff is deterministic', () => {
@@ -46,8 +47,9 @@ test('handoff lists options and marks the recommendation as not approved', () =>
 
 test('handoff lists the consequence of each option', () => {
   const spec = loadExample('room-booking-conflicts');
-  delete spec.modules;
-  for (const d of spec.discovery || []) delete d.modules;
+  delete spec.capabilities;
+  for (const d of spec.discovery || []) delete d.capabilities;
+  for (const n of spec.architecture.nodes) delete n.impl?.capabilities;
   const md = buildHandoff(spec, { specPath: 'x' });
   assert.match(md, /Option: Book free weeks only — 3 bookings are made\.\n    - Weeks 1, 2 and 4 are booked\./);
 });

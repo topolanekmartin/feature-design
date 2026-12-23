@@ -1,0 +1,1415 @@
+{
+  "$schema": "https://github.com/feature-design/feature-design/schema/spec.schema.json",
+  "version": 1,
+  "lang": "cs",
+  "id": "predani-smeny",
+  "title": "Předání směny kolegovi",
+  "definition": "Zaměstnanec nabídne svou směnu kolegům z týmu a jeden z nich ji převezme. Aplikace hlídá odpočinek a kvalifikaci.",
+  "illustrative": true,
+  "updated": "2026-12-21",
+  "preview": {
+    "file": "preview.html",
+    "fidelity": "approximation",
+    "basis": "týdenní rozpis aplikace Směnář (smyšlená aplikace: Next.js, shadcn/ui, Tailwind)"
+  },
+  "capabilities": [
+    {
+      "id": "C1",
+      "name": "Nabídka a převzetí směny",
+      "summary": "Zaměstnanec nabídne směnu, kolega ji převezme, vedoucí schválí a rozpis se změní.",
+      "value": "Tým si předá směnu bez telefonování.",
+      "nodes": [
+        "schedule-page",
+        "shift-card",
+        "swap-offers",
+        "swap-approvals",
+        "swap-offer-item",
+        "use-swap-mutations",
+        "swap-schema",
+        "swap-controller",
+        "swap-service",
+        "swap-repo",
+        "schedule-api",
+        "swap-table"
+      ],
+      "criteria": [
+        "AC-1",
+        "AC-2",
+        "AC-3",
+        "AC-4",
+        "AC-7",
+        "AC-8",
+        "AC-9"
+      ]
+    },
+    {
+      "id": "C2",
+      "name": "Hlídání odpočinku a kvalifikace",
+      "summary": "Aplikace nedovolí převzetí, které poruší pravidla směn.",
+      "value": "Směnu převezme jen odpočatý kolega s kvalifikací.",
+      "uses": [
+        "C1"
+      ],
+      "nodes": [
+        "rule-checker",
+        "swap-service",
+        "swap-schema",
+        "swap-offer-item",
+        "schedule-api"
+      ],
+      "criteria": [
+        "AC-5",
+        "AC-6"
+      ]
+    }
+  ],
+  "architecture": {
+    "clusters": [
+      {
+        "id": "fe",
+        "name": "Frontend",
+        "kind": "frontend",
+        "path": "fe"
+      },
+      {
+        "id": "web",
+        "name": "Webová aplikace",
+        "kind": "frontend",
+        "path": "fe/apps/web",
+        "parent": "fe"
+      },
+      {
+        "id": "pkg-swap",
+        "name": "Balíček shift-swap",
+        "kind": "package",
+        "path": "fe/packages/shift-swap",
+        "parent": "fe"
+      },
+      {
+        "id": "backend",
+        "name": "Backend",
+        "kind": "backend",
+        "path": "backend/app-main"
+      },
+      {
+        "id": "gql",
+        "name": "GraphQL API",
+        "kind": "api",
+        "parent": "backend"
+      },
+      {
+        "id": "mod-swap",
+        "name": "shiftswap",
+        "kind": "backend",
+        "path": "backend/app-main/src/main/java/cz/smenar/shiftswap",
+        "parent": "backend"
+      },
+      {
+        "id": "mod-schedule",
+        "name": "schedule",
+        "kind": "backend",
+        "path": "backend/app-main/src/main/java/cz/smenar/schedule",
+        "parent": "backend"
+      },
+      {
+        "id": "mod-messages",
+        "name": "messages",
+        "kind": "backend",
+        "path": "backend/app-main/src/main/java/cz/smenar/messages",
+        "parent": "backend"
+      },
+      {
+        "id": "db",
+        "name": "PostgreSQL",
+        "kind": "data"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "schedule-page",
+        "name": "SchedulePage",
+        "cluster": "web",
+        "change": "modified",
+        "path": "fe/apps/web/app/[locale]/(app)/[teamId]/schedule/page.tsx",
+        "summary": "Vedle týdenního rozpisu ukáže nabídnuté směny a vedoucímu směny ke schválení.",
+        "impl": {
+          "lang": "tsx",
+          "code": "const SwapAside: FC<{ teamId: string }> = ({ teamId }) => (\n  <>\n    <SwapApprovals teamId={teamId} />\n    <SwapOffers teamId={teamId} />\n  </>\n)\n\nexport default async function SchedulePage({ params }: PageProps) {\n  const { teamId } = await params\n\n  return (\n    <PageLayout title={<ScheduleTitle teamId={teamId} />} aside={<SwapAside teamId={teamId} />}>\n      <WeekGrid teamId={teamId} />\n    </PageLayout>\n  )\n}",
+          "before": "export default async function SchedulePage({ params }: PageProps) {\n  const { teamId } = await params\n\n  return (\n    <PageLayout title={<ScheduleTitle teamId={teamId} />}>\n      <WeekGrid teamId={teamId} />\n    </PageLayout>\n  )\n}"
+        }
+      },
+      {
+        "id": "shift-card",
+        "name": "ShiftCard",
+        "cluster": "web",
+        "change": "modified",
+        "path": "fe/apps/web/app/[locale]/(app)/[teamId]/schedule/_components/ShiftCard.tsx",
+        "summary": "Na vlastní budoucí směně přidá nabídnutí a stažení nabídky.",
+        "impl": {
+          "lang": "tsx",
+          "code": "'use client'\n\nexport const ShiftCard: FC<ShiftCardProps> = ({ shiftId }) => {\n  const t = useTranslations('Schedule.shiftCard')\n  const myId = useCurrentEmployeeId()\n  const { data: shift } = useShiftCardFragment(shiftId)\n  const { offerShift, withdrawOffer } = useSwapMutations()\n  const canOffer = shift.employee.id === myId && isFuture(shift.startsAt)\n\n  return (\n    <Card data-testid=\"shift-card\">\n      <Text>{formatShiftTime(shift.startsAt, shift.endsAt)}</Text>\n      <Text variant=\"muted\">{shift.position.name}</Text>\n      {shift.swapOffer && <Badge variant=\"outline\">{t(`swap.${shift.swapOffer.status}`)}</Badge>}\n      {canOffer && !shift.swapOffer && (\n        <Button variant=\"ghost\" onClick={() => offerShift(shiftId)}>{t('offer')}</Button>\n      )}\n      {canOffer && shift.swapOffer?.status === 'OPEN' && (\n        <Button variant=\"ghost\" onClick={() => withdrawOffer(shift.swapOffer.id)}>{t('withdraw')}</Button>\n      )}\n    </Card>\n  )\n}",
+          "before": "'use client'\n\nexport const ShiftCard: FC<ShiftCardProps> = ({ shiftId }) => {\n  const { data: shift } = useShiftCardFragment(shiftId)\n\n  return (\n    <Card data-testid=\"shift-card\">\n      <Text>{formatShiftTime(shift.startsAt, shift.endsAt)}</Text>\n      <Text variant=\"muted\">{shift.position.name}</Text>\n    </Card>\n  )\n}"
+        }
+      },
+      {
+        "id": "swap-offers",
+        "name": "SwapOffers",
+        "cluster": "pkg-swap",
+        "change": "new",
+        "path": "fe/packages/shift-swap/src/SwapOffers/SwapOffers.tsx",
+        "summary": "Jeden dotaz na nabídky týmu; položky čtou data přes fragment.",
+        "impl": {
+          "lang": "tsx",
+          "code": "'use client'\n\n// One request takes well under 5 s, so a change of a colleague shows within 15 s.\nconst REFRESH_MS = 10_000\n\nconst SwapOffersContent: FC<SwapOffersProps> = ({ teamId }) => {\n  const t = useTranslations('ShiftSwap.offers')\n  const refreshActive = useRefreshActive()\n  useSwapOffersSuspenseQuery({ variables: { teamId } })\n  const { data: { swapOffers } } = useSwapOffersFragment(teamId)\n  const offerIds = swapOffers.edges.map((edge) => edge.node.id)\n\n  // Colleagues change the offers and the schedule: the active queries are read again every 10 s.\n  useInterval(() => void refreshActive(), REFRESH_MS)\n\n  if (offerIds.length === 0) return <EmptyState message={t('empty')} />\n\n  return (\n    <ul data-testid=\"swap-offers\">\n      {offerIds.map((id) => <SwapOfferItem key={id} offerId={id} />)}\n    </ul>\n  )\n}\n\nexport const SwapOffers: FC<SwapOffersProps> = (props) => (\n  <Suspense fallback={<SwapOffersSkeleton />}>\n    <SwapOffersContent {...props} />\n  </Suspense>\n)"
+        }
+      },
+      {
+        "id": "swap-approvals",
+        "name": "SwapApprovals",
+        "cluster": "pkg-swap",
+        "change": "new",
+        "path": "fe/packages/shift-swap/src/SwapApprovals/SwapApprovals.tsx",
+        "summary": "Vedoucí tu vidí převzaté směny a rozhodne o nich.",
+        "questions": [
+          "Q-3"
+        ],
+        "impl": {
+          "lang": "tsx",
+          "code": "'use client'\n\nconst SwapApprovalsContent: FC<SwapApprovalsProps> = ({ teamId }) => {\n  const t = useTranslations('ShiftSwap.approvals')\n  const { data } = useSwapApprovalsSuspenseQuery({ variables: { teamId } })\n  const refreshActive = useRefreshActive()\n  const [decideSwap, { loading }] = useDecideSwapMutation()\n  const decide = (offerId: string, approve: boolean) => decideSwap({ variables: { offerId, approve } }).then(refreshActive)\n  const waiting = data.team.swapApprovals\n\n  if (waiting.length === 0) return <EmptyState message={t('empty')} />\n\n  return (\n    <ul data-testid=\"swap-approvals\">\n      {waiting.map((offer) => (\n        <li key={offer.id}>\n          <Text>{formatShiftTime(offer.shift.startsAt, offer.shift.endsAt)} · {offer.shift.position.name}</Text>\n          <Text variant=\"muted\">{offer.offeredBy.name} → {offer.takenBy?.name}</Text>\n          <Button disabled={loading} onClick={() => decide(offer.id, true)}>{t('approve')}</Button>\n          <Button variant=\"outline\" disabled={loading} onClick={() => decide(offer.id, false)}>{t('reject')}</Button>\n        </li>\n      ))}\n    </ul>\n  )\n}\n\n// Only the manager of the team sees the panel; the server checks the role again.\nexport const SwapApprovals: FC<SwapApprovalsProps> = (props) => {\n  const isManager = useIsTeamManager(props.teamId)\n  if (!isManager) return null\n\n  return (\n    <Suspense fallback={<SwapApprovalsSkeleton />}>\n      <SwapApprovalsContent {...props} />\n    </Suspense>\n  )\n}"
+        }
+      },
+      {
+        "id": "swap-offer-item",
+        "name": "SwapOfferItem",
+        "cluster": "pkg-swap",
+        "change": "new",
+        "path": "fe/packages/shift-swap/src/SwapOffers/SwapOfferItem.tsx",
+        "impl": {
+          "lang": "tsx",
+          "code": "'use client'\n\nexport const SwapOfferItem: FC<SwapOfferItemProps> = ({ offerId }) => {\n  const t = useTranslations('ShiftSwap.offer')\n  const myId = useCurrentEmployeeId()\n  const { data: offer } = useSwapOfferItemFragment(offerId)\n  const { takeShift, taking } = useSwapMutations()\n  const blocked = offer.violations.length > 0\n\n  return (\n    <li>\n      <Text>{formatShiftTime(offer.shift.startsAt, offer.shift.endsAt)} · {offer.shift.position.name}</Text>\n      <Text variant=\"muted\">{t('offeredBy', { name: offer.offeredBy.name })}</Text>\n      {offer.violations.map((violation) => (\n        <Alert key={violation.rule} variant=\"warning\">\n          {t(`violation.${violation.rule}`, { hours: violation.restHours })}\n        </Alert>\n      ))}\n      {offer.offeredBy.id !== myId && offer.status === 'OPEN' && (\n        <Button disabled={blocked || taking} onClick={() => takeShift(offerId)}>{t('take')}</Button>\n      )}\n    </li>\n  )\n}",
+          "capabilities": [
+            {
+              "capability": "C1",
+              "code": "'use client'\n\nexport const SwapOfferItem: FC<SwapOfferItemProps> = ({ offerId }) => {\n  const t = useTranslations('ShiftSwap.offer')\n  const myId = useCurrentEmployeeId()\n  const { data: offer } = useSwapOfferItemFragment(offerId)\n  const { takeShift, taking } = useSwapMutations()\n\n  return (\n    <li>\n      <Text>{formatShiftTime(offer.shift.startsAt, offer.shift.endsAt)} · {offer.shift.position.name}</Text>\n      <Text variant=\"muted\">{t('offeredBy', { name: offer.offeredBy.name })}</Text>\n      {offer.offeredBy.id !== myId && offer.status === 'OPEN' && (\n        <Button disabled={taking} onClick={() => takeShift(offerId)}>{t('take')}</Button>\n      )}\n    </li>\n  )\n}"
+            },
+            {
+              "capability": "C2",
+              "code": "'use client'\n\nexport const SwapOfferItem: FC<SwapOfferItemProps> = ({ offerId }) => {\n  const t = useTranslations('ShiftSwap.offer')\n  const myId = useCurrentEmployeeId()\n  const { data: offer } = useSwapOfferItemFragment(offerId)\n  const { takeShift, taking } = useSwapMutations()\n  const blocked = offer.violations.length > 0\n\n  return (\n    <li>\n      <Text>{formatShiftTime(offer.shift.startsAt, offer.shift.endsAt)} · {offer.shift.position.name}</Text>\n      <Text variant=\"muted\">{t('offeredBy', { name: offer.offeredBy.name })}</Text>\n      {offer.violations.map((violation) => (\n        <Alert key={violation.rule} variant=\"warning\">\n          {t(`violation.${violation.rule}`, { hours: violation.restHours })}\n        </Alert>\n      ))}\n      {offer.offeredBy.id !== myId && offer.status === 'OPEN' && (\n        <Button disabled={blocked || taking} onClick={() => takeShift(offerId)}>{t('take')}</Button>\n      )}\n    </li>\n  )\n}",
+              "before": "'use client'\n\nexport const SwapOfferItem: FC<SwapOfferItemProps> = ({ offerId }) => {\n  const t = useTranslations('ShiftSwap.offer')\n  const myId = useCurrentEmployeeId()\n  const { data: offer } = useSwapOfferItemFragment(offerId)\n  const { takeShift, taking } = useSwapMutations()\n\n  return (\n    <li>\n      <Text>{formatShiftTime(offer.shift.startsAt, offer.shift.endsAt)} · {offer.shift.position.name}</Text>\n      <Text variant=\"muted\">{t('offeredBy', { name: offer.offeredBy.name })}</Text>\n      {offer.offeredBy.id !== myId && offer.status === 'OPEN' && (\n        <Button disabled={taking} onClick={() => takeShift(offerId)}>{t('take')}</Button>\n      )}\n    </li>\n  )\n}"
+            }
+          ]
+        }
+      },
+      {
+        "id": "use-swap-mutations",
+        "name": "useSwapMutations",
+        "cluster": "pkg-swap",
+        "change": "new",
+        "path": "fe/packages/shift-swap/src/SwapOffers/useSwapMutations.ts",
+        "impl": {
+          "lang": "ts",
+          "code": "// Reads again every query that is on the screen: offers, the week schedule and,\n// for a manager, the approvals. A query that nobody shows is not requested.\nexport const useRefreshActive = () => {\n  const client = useApolloClient()\n  return () => client.refetchQueries({ include: 'active' })\n}\n\nexport const useSwapMutations = () => {\n  const t = useTranslations('ShiftSwap.toast')\n  const refreshActive = useRefreshActive()\n  const [offer] = useOfferShiftMutation()\n  const [withdraw] = useWithdrawSwapOfferMutation()\n  const [take, { loading: taking }] = useTakeShiftMutation()\n\n  const takeShift = async (offerId: string) => {\n    const { error } = await take({ variables: { offerId }, errorPolicy: 'all' })\n    if (hasErrorCode(error, 'SWAP_ALREADY_TAKEN')) toast.info(t('alreadyTaken'))\n    else if (error) toast.error(t('failed'))\n    else toast.success(t('taken'))\n    await refreshActive()   // also after a refusal: the offer is no longer open\n  }\n\n  return {\n    offerShift: (shiftId: string) => offer({ variables: { shiftId } }).then(refreshActive),\n    withdrawOffer: (offerId: string) => withdraw({ variables: { offerId } }).then(refreshActive),\n    takeShift,\n    taking,\n  }\n}"
+        }
+      },
+      {
+        "id": "swap-schema",
+        "name": "shiftSwap.graphqls",
+        "cluster": "gql",
+        "change": "new",
+        "path": "backend/app-main/src/main/resources/graphql/shiftSwap.graphqls",
+        "summary": "Schéma je zdroj pravdy; frontend z něj generuje typy a hooky.",
+        "impl": {
+          "lang": "graphql",
+          "code": "extend type Team {\n    \"Open offers of the team, ordered by the start of the shift\"\n    swapOffers(first: Int = 20): SwapOfferConnection! @hasRole(role: EMPLOYEE)\n    \"Taken shifts that wait for the decision of the manager\"\n    swapApprovals: [SwapOffer!]! @hasRole(role: MANAGER)\n}\n\nextend type Shift {\n    \"The active offer of the shift: OPEN or TAKEN\"\n    swapOffer: SwapOffer\n}\n\nextend type Mutation {\n    offerShift(shiftId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    withdrawSwapOffer(offerId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    takeShift(offerId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    decideSwap(offerId: ID!, approve: Boolean!): SwapOffer! @hasRole(role: MANAGER)\n}\n\ntype SwapOffer implements Node {\n    id: ID!\n    shift: Shift!\n    offeredBy: Employee!\n    takenBy: Employee\n    status: SwapStatus!\n    \"Rules that the signed-in employee would break by taking the shift\"\n    violations: [SwapViolation!]!\n}\n\n\"A rejected offer is OPEN again, so there is no REJECTED.\"\nenum SwapStatus { OPEN TAKEN APPROVED WITHDRAWN }\n\ntype SwapViolation {\n    rule: SwapRule!\n    \"Hours of rest that would remain; only for REST_TIME\"\n    restHours: Int\n}\n\nenum SwapRule { REST_TIME NO_REST QUALIFICATION }",
+          "capabilities": [
+            {
+              "capability": "C1",
+              "code": "extend type Team {\n    \"Open offers of the team, ordered by the start of the shift\"\n    swapOffers(first: Int = 20): SwapOfferConnection! @hasRole(role: EMPLOYEE)\n    \"Taken shifts that wait for the decision of the manager\"\n    swapApprovals: [SwapOffer!]! @hasRole(role: MANAGER)\n}\n\nextend type Shift {\n    \"The active offer of the shift: OPEN or TAKEN\"\n    swapOffer: SwapOffer\n}\n\nextend type Mutation {\n    offerShift(shiftId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    withdrawSwapOffer(offerId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    takeShift(offerId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    decideSwap(offerId: ID!, approve: Boolean!): SwapOffer! @hasRole(role: MANAGER)\n}\n\ntype SwapOffer implements Node {\n    id: ID!\n    shift: Shift!\n    offeredBy: Employee!\n    takenBy: Employee\n    status: SwapStatus!\n}\n\n\"A rejected offer is OPEN again, so there is no REJECTED.\"\nenum SwapStatus { OPEN TAKEN APPROVED WITHDRAWN }"
+            },
+            {
+              "capability": "C2",
+              "code": "extend type Team {\n    \"Open offers of the team, ordered by the start of the shift\"\n    swapOffers(first: Int = 20): SwapOfferConnection! @hasRole(role: EMPLOYEE)\n    \"Taken shifts that wait for the decision of the manager\"\n    swapApprovals: [SwapOffer!]! @hasRole(role: MANAGER)\n}\n\nextend type Shift {\n    \"The active offer of the shift: OPEN or TAKEN\"\n    swapOffer: SwapOffer\n}\n\nextend type Mutation {\n    offerShift(shiftId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    withdrawSwapOffer(offerId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    takeShift(offerId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    decideSwap(offerId: ID!, approve: Boolean!): SwapOffer! @hasRole(role: MANAGER)\n}\n\ntype SwapOffer implements Node {\n    id: ID!\n    shift: Shift!\n    offeredBy: Employee!\n    takenBy: Employee\n    status: SwapStatus!\n    \"Rules that the signed-in employee would break by taking the shift\"\n    violations: [SwapViolation!]!\n}\n\n\"A rejected offer is OPEN again, so there is no REJECTED.\"\nenum SwapStatus { OPEN TAKEN APPROVED WITHDRAWN }\n\ntype SwapViolation {\n    rule: SwapRule!\n    \"Hours of rest that would remain; only for REST_TIME\"\n    restHours: Int\n}\n\nenum SwapRule { REST_TIME NO_REST QUALIFICATION }",
+              "before": "extend type Team {\n    \"Open offers of the team, ordered by the start of the shift\"\n    swapOffers(first: Int = 20): SwapOfferConnection! @hasRole(role: EMPLOYEE)\n    \"Taken shifts that wait for the decision of the manager\"\n    swapApprovals: [SwapOffer!]! @hasRole(role: MANAGER)\n}\n\nextend type Shift {\n    \"The active offer of the shift: OPEN or TAKEN\"\n    swapOffer: SwapOffer\n}\n\nextend type Mutation {\n    offerShift(shiftId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    withdrawSwapOffer(offerId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    takeShift(offerId: ID!): SwapOffer! @hasRole(role: EMPLOYEE)\n    decideSwap(offerId: ID!, approve: Boolean!): SwapOffer! @hasRole(role: MANAGER)\n}\n\ntype SwapOffer implements Node {\n    id: ID!\n    shift: Shift!\n    offeredBy: Employee!\n    takenBy: Employee\n    status: SwapStatus!\n}\n\n\"A rejected offer is OPEN again, so there is no REJECTED.\"\nenum SwapStatus { OPEN TAKEN APPROVED WITHDRAWN }"
+            }
+          ]
+        }
+      },
+      {
+        "id": "swap-controller",
+        "name": "ShiftSwapController",
+        "cluster": "gql",
+        "change": "new",
+        "path": "backend/app-main/src/main/java/cz/smenar/graphql/shiftswap/ShiftSwapController.java",
+        "impl": {
+          "lang": "java",
+          "code": "@Controller\npublic class ShiftSwapController {\n\n    private final ShiftSwapApi shiftSwap;\n    private final ScheduleApi schedule;\n    private final EmployeeApi employees;\n\n    public ShiftSwapController(final ShiftSwapApi shiftSwap, final ScheduleApi schedule, final EmployeeApi employees) {\n        this.shiftSwap = shiftSwap;\n        this.schedule = schedule;\n        this.employees = employees;\n    }\n\n    @SchemaMapping(typeName = \"Team\", field = \"swapOffers\")\n    public Connection<SwapOfferDto> swapOffers(final TeamDto team, final PageRequest page, final Employee me) {\n        final List<SwapOfferDto> offers = shiftSwap.listOpen(team.id(), me).stream().map(SwapOfferDto::from).toList();\n        return Connection.of(offers, page);\n    }\n\n    @SchemaMapping(typeName = \"Team\", field = \"swapApprovals\")\n    public List<SwapOfferDto> swapApprovals(final TeamDto team, final Employee me) {\n        return shiftSwap.listWaiting(team.id(), me).stream().map(SwapOfferDto::from).toList();\n    }\n\n    @MutationMapping\n    public SwapOfferDto offerShift(@Argument final UUID shiftId, final Employee me) {\n        return SwapOfferDto.from(shiftSwap.offer(new OfferShift(shiftId, me)));\n    }\n\n    @MutationMapping\n    public SwapOfferDto withdrawSwapOffer(@Argument final UUID offerId, final Employee me) {\n        return SwapOfferDto.from(shiftSwap.withdraw(new WithdrawOffer(offerId, me)));\n    }\n\n    @MutationMapping\n    public SwapOfferDto takeShift(@Argument final UUID offerId, final Employee me) {\n        return SwapOfferDto.from(shiftSwap.take(new TakeShift(offerId, me)));\n    }\n\n    @MutationMapping\n    public SwapOfferDto decideSwap(@Argument final UUID offerId, @Argument final boolean approve, final Employee me) {\n        return SwapOfferDto.from(shiftSwap.decide(new DecideSwap(offerId, approve, me)));\n    }\n\n    // One call per field for the whole list, never one per offer.\n    @BatchMapping(typeName = \"SwapOffer\", field = \"shift\")\n    public Map<SwapOfferDto, ShiftDto> shift(final List<SwapOfferDto> offers) {\n        final Map<UUID, Shift> byId = schedule.getShifts(offers.stream().map(SwapOfferDto::shiftId).toList());\n        return offers.stream().collect(toMap(identity(), offer -> ShiftDto.from(byId.get(offer.shiftId()))));\n    }\n\n    @BatchMapping(typeName = \"SwapOffer\", field = \"offeredBy\")\n    public Map<SwapOfferDto, EmployeeDto> offeredBy(final List<SwapOfferDto> offers) {\n        return employees.mapTo(offers, SwapOfferDto::offeredById);\n    }\n\n    @BatchMapping(typeName = \"SwapOffer\", field = \"takenBy\")\n    public Map<SwapOfferDto, EmployeeDto> takenBy(final List<SwapOfferDto> offers) {\n        return employees.mapTo(offers, SwapOfferDto::takenById);\n    }\n\n    @BatchMapping(typeName = \"Shift\", field = \"swapOffer\")\n    public Map<ShiftDto, SwapOfferDto> swapOffer(final List<ShiftDto> shifts) {\n        final Map<UUID, SwapOffer> active = shiftSwap.activeByShift(shifts.stream().map(ShiftDto::id).toList());\n        return shifts.stream().filter(shift -> active.containsKey(shift.id()))\n                .collect(toMap(identity(), shift -> SwapOfferDto.from(active.get(shift.id()))));\n    }\n}"
+        }
+      },
+      {
+        "id": "swap-service",
+        "name": "ShiftSwapService",
+        "cluster": "mod-swap",
+        "change": "new",
+        "path": "backend/app-main/src/main/java/cz/smenar/shiftswap/service/ShiftSwapService.java",
+        "summary": "Nabídnutí, stažení, převzetí a rozhodnutí vedoucího.",
+        "questions": [
+          "Q-2",
+          "Q-3"
+        ],
+        "impl": {
+          "lang": "java",
+          "code": "@Service\npublic class ShiftSwapService implements ShiftSwapApi {\n\n    private final ShiftSwapRepo repo;\n    private final ScheduleApi schedule;\n    private final SwapRuleChecker rules;\n    private final TransactionTemplate tx;\n    private final ApplicationEventPublisher events;\n\n    public ShiftSwapService(final ShiftSwapRepo repo, final ScheduleApi schedule, final SwapRuleChecker rules,\n                            final TransactionTemplate tx, final ApplicationEventPublisher events) {\n        this.repo = repo;\n        this.schedule = schedule;\n        this.rules = rules;\n        this.tx = tx;\n        this.events = events;\n    }\n\n    @Override\n    public List<SwapOffer> listOpen(final UUID teamId, final Employee viewer) {\n        return repo.listOpen(teamId).stream()\n                .map(offer -> offer.withViolations(rules.check(schedule.getShift(offer.shiftId()), viewer)))\n                .toList();\n    }\n\n    @Override\n    public List<SwapOffer> listWaiting(final UUID teamId, final Employee manager) {\n        if (!manager.managedTeamIds().contains(teamId)) throw new NotTeamManagerException(teamId);\n        return repo.listTaken(teamId);\n    }\n\n    @Override\n    public SwapOffer offer(final OfferShift cmd) {\n        final Shift shift = schedule.getShift(cmd.shiftId());\n        if (!shift.employeeId().equals(cmd.employee().id())) throw new NotShiftOwnerException(shift.id());\n        if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n        return repo.save(SwapOffer.open(shift.id(), cmd.employee().id()));\n    }\n\n    @Override\n    public SwapOffer withdraw(final WithdrawOffer cmd) {\n        final SwapOffer offer = repo.get(cmd.offerId());\n        if (!offer.offeredBy().equals(cmd.employee().id())) throw new NotOfferOwnerException(offer.id());\n        // Succeeds only while the offer is OPEN.\n        return repo.markWithdrawn(offer.id())\n                .orElseThrow(() -> new SwapAlreadyTakenException(offer.id()));\n    }\n\n    @Override\n    public SwapOffer take(final TakeShift cmd) {\n        return tx.execute(status -> {\n            final SwapOffer offer = repo.get(cmd.offerId());\n            final Shift shift = schedule.getShift(offer.shiftId());\n            if (offer.offeredBy().equals(cmd.employee().id())) throw new OwnOfferException(offer.id());\n            if (!cmd.employee().teamIds().contains(shift.teamId())) throw new NotTeamMemberException(shift.teamId());\n            if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n            final List<SwapViolation> violations = rules.check(shift, cmd.employee());\n            if (!violations.isEmpty()) throw new SwapRuleViolatedException(offer.id(), violations);\n            final SwapOffer taken = repo.markTaken(offer.id(), cmd.employee().id())\n                    .orElseThrow(() -> new SwapAlreadyTakenException(offer.id()));\n            events.publishEvent(new ShiftSwapTaken(taken));\n            return taken;\n        });\n    }\n\n    @Override\n    public SwapOffer decide(final DecideSwap cmd) {\n        return tx.execute(status -> {\n            final SwapOffer taken = repo.get(cmd.offerId());\n            final Shift shift = schedule.getShift(taken.shiftId());\n            if (!cmd.manager().managedTeamIds().contains(shift.teamId())) throw new NotTeamManagerException(shift.teamId());\n            if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n            final UUID colleague = taken.takenBy();\n            // Approved: the shift moves. Rejected: the offer is OPEN again for the whole team.\n            final Optional<SwapOffer> changed = cmd.approve()\n                    ? repo.approve(taken.id(), cmd.manager().id())\n                    : repo.reopen(taken.id());\n            final SwapOffer decided = changed.orElseThrow(() -> new SwapAlreadyDecidedException(taken.id()));\n            if (cmd.approve()) schedule.reassign(decided.shiftId(), colleague);\n            events.publishEvent(new ShiftSwapDecided(decided, colleague, cmd.approve()));\n            return decided;\n        });\n    }\n}",
+          "capabilities": [
+            {
+              "capability": "C1",
+              "code": "@Service\npublic class ShiftSwapService implements ShiftSwapApi {\n\n    private final ShiftSwapRepo repo;\n    private final ScheduleApi schedule;\n    private final TransactionTemplate tx;\n    private final ApplicationEventPublisher events;\n\n    public ShiftSwapService(final ShiftSwapRepo repo, final ScheduleApi schedule,\n                            final TransactionTemplate tx, final ApplicationEventPublisher events) {\n        this.repo = repo;\n        this.schedule = schedule;\n        this.tx = tx;\n        this.events = events;\n    }\n\n    @Override\n    public List<SwapOffer> listOpen(final UUID teamId, final Employee viewer) {\n        return repo.listOpen(teamId);\n    }\n\n    @Override\n    public List<SwapOffer> listWaiting(final UUID teamId, final Employee manager) {\n        if (!manager.managedTeamIds().contains(teamId)) throw new NotTeamManagerException(teamId);\n        return repo.listTaken(teamId);\n    }\n\n    @Override\n    public SwapOffer offer(final OfferShift cmd) {\n        final Shift shift = schedule.getShift(cmd.shiftId());\n        if (!shift.employeeId().equals(cmd.employee().id())) throw new NotShiftOwnerException(shift.id());\n        if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n        return repo.save(SwapOffer.open(shift.id(), cmd.employee().id()));\n    }\n\n    @Override\n    public SwapOffer withdraw(final WithdrawOffer cmd) {\n        final SwapOffer offer = repo.get(cmd.offerId());\n        if (!offer.offeredBy().equals(cmd.employee().id())) throw new NotOfferOwnerException(offer.id());\n        // Succeeds only while the offer is OPEN.\n        return repo.markWithdrawn(offer.id())\n                .orElseThrow(() -> new SwapAlreadyTakenException(offer.id()));\n    }\n\n    @Override\n    public SwapOffer take(final TakeShift cmd) {\n        return tx.execute(status -> {\n            final SwapOffer offer = repo.get(cmd.offerId());\n            final Shift shift = schedule.getShift(offer.shiftId());\n            if (offer.offeredBy().equals(cmd.employee().id())) throw new OwnOfferException(offer.id());\n            if (!cmd.employee().teamIds().contains(shift.teamId())) throw new NotTeamMemberException(shift.teamId());\n            if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n            final SwapOffer taken = repo.markTaken(offer.id(), cmd.employee().id())\n                    .orElseThrow(() -> new SwapAlreadyTakenException(offer.id()));\n            events.publishEvent(new ShiftSwapTaken(taken));\n            return taken;\n        });\n    }\n\n    @Override\n    public SwapOffer decide(final DecideSwap cmd) {\n        return tx.execute(status -> {\n            final SwapOffer taken = repo.get(cmd.offerId());\n            final Shift shift = schedule.getShift(taken.shiftId());\n            if (!cmd.manager().managedTeamIds().contains(shift.teamId())) throw new NotTeamManagerException(shift.teamId());\n            if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n            final UUID colleague = taken.takenBy();\n            // Approved: the shift moves. Rejected: the offer is OPEN again for the whole team.\n            final Optional<SwapOffer> changed = cmd.approve()\n                    ? repo.approve(taken.id(), cmd.manager().id())\n                    : repo.reopen(taken.id());\n            final SwapOffer decided = changed.orElseThrow(() -> new SwapAlreadyDecidedException(taken.id()));\n            if (cmd.approve()) schedule.reassign(decided.shiftId(), colleague);\n            events.publishEvent(new ShiftSwapDecided(decided, colleague, cmd.approve()));\n            return decided;\n        });\n    }\n}"
+            },
+            {
+              "capability": "C2",
+              "code": "@Service\npublic class ShiftSwapService implements ShiftSwapApi {\n\n    private final ShiftSwapRepo repo;\n    private final ScheduleApi schedule;\n    private final SwapRuleChecker rules;\n    private final TransactionTemplate tx;\n    private final ApplicationEventPublisher events;\n\n    public ShiftSwapService(final ShiftSwapRepo repo, final ScheduleApi schedule, final SwapRuleChecker rules,\n                            final TransactionTemplate tx, final ApplicationEventPublisher events) {\n        this.repo = repo;\n        this.schedule = schedule;\n        this.rules = rules;\n        this.tx = tx;\n        this.events = events;\n    }\n\n    @Override\n    public List<SwapOffer> listOpen(final UUID teamId, final Employee viewer) {\n        return repo.listOpen(teamId).stream()\n                .map(offer -> offer.withViolations(rules.check(schedule.getShift(offer.shiftId()), viewer)))\n                .toList();\n    }\n\n    @Override\n    public List<SwapOffer> listWaiting(final UUID teamId, final Employee manager) {\n        if (!manager.managedTeamIds().contains(teamId)) throw new NotTeamManagerException(teamId);\n        return repo.listTaken(teamId);\n    }\n\n    @Override\n    public SwapOffer offer(final OfferShift cmd) {\n        final Shift shift = schedule.getShift(cmd.shiftId());\n        if (!shift.employeeId().equals(cmd.employee().id())) throw new NotShiftOwnerException(shift.id());\n        if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n        return repo.save(SwapOffer.open(shift.id(), cmd.employee().id()));\n    }\n\n    @Override\n    public SwapOffer withdraw(final WithdrawOffer cmd) {\n        final SwapOffer offer = repo.get(cmd.offerId());\n        if (!offer.offeredBy().equals(cmd.employee().id())) throw new NotOfferOwnerException(offer.id());\n        // Succeeds only while the offer is OPEN.\n        return repo.markWithdrawn(offer.id())\n                .orElseThrow(() -> new SwapAlreadyTakenException(offer.id()));\n    }\n\n    @Override\n    public SwapOffer take(final TakeShift cmd) {\n        return tx.execute(status -> {\n            final SwapOffer offer = repo.get(cmd.offerId());\n            final Shift shift = schedule.getShift(offer.shiftId());\n            if (offer.offeredBy().equals(cmd.employee().id())) throw new OwnOfferException(offer.id());\n            if (!cmd.employee().teamIds().contains(shift.teamId())) throw new NotTeamMemberException(shift.teamId());\n            if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n            final List<SwapViolation> violations = rules.check(shift, cmd.employee());\n            if (!violations.isEmpty()) throw new SwapRuleViolatedException(offer.id(), violations);\n            final SwapOffer taken = repo.markTaken(offer.id(), cmd.employee().id())\n                    .orElseThrow(() -> new SwapAlreadyTakenException(offer.id()));\n            events.publishEvent(new ShiftSwapTaken(taken));\n            return taken;\n        });\n    }\n\n    @Override\n    public SwapOffer decide(final DecideSwap cmd) {\n        return tx.execute(status -> {\n            final SwapOffer taken = repo.get(cmd.offerId());\n            final Shift shift = schedule.getShift(taken.shiftId());\n            if (!cmd.manager().managedTeamIds().contains(shift.teamId())) throw new NotTeamManagerException(shift.teamId());\n            if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n            final UUID colleague = taken.takenBy();\n            // Approved: the shift moves. Rejected: the offer is OPEN again for the whole team.\n            final Optional<SwapOffer> changed = cmd.approve()\n                    ? repo.approve(taken.id(), cmd.manager().id())\n                    : repo.reopen(taken.id());\n            final SwapOffer decided = changed.orElseThrow(() -> new SwapAlreadyDecidedException(taken.id()));\n            if (cmd.approve()) schedule.reassign(decided.shiftId(), colleague);\n            events.publishEvent(new ShiftSwapDecided(decided, colleague, cmd.approve()));\n            return decided;\n        });\n    }\n}",
+              "before": "@Service\npublic class ShiftSwapService implements ShiftSwapApi {\n\n    private final ShiftSwapRepo repo;\n    private final ScheduleApi schedule;\n    private final TransactionTemplate tx;\n    private final ApplicationEventPublisher events;\n\n    public ShiftSwapService(final ShiftSwapRepo repo, final ScheduleApi schedule,\n                            final TransactionTemplate tx, final ApplicationEventPublisher events) {\n        this.repo = repo;\n        this.schedule = schedule;\n        this.tx = tx;\n        this.events = events;\n    }\n\n    @Override\n    public List<SwapOffer> listOpen(final UUID teamId, final Employee viewer) {\n        return repo.listOpen(teamId);\n    }\n\n    @Override\n    public List<SwapOffer> listWaiting(final UUID teamId, final Employee manager) {\n        if (!manager.managedTeamIds().contains(teamId)) throw new NotTeamManagerException(teamId);\n        return repo.listTaken(teamId);\n    }\n\n    @Override\n    public SwapOffer offer(final OfferShift cmd) {\n        final Shift shift = schedule.getShift(cmd.shiftId());\n        if (!shift.employeeId().equals(cmd.employee().id())) throw new NotShiftOwnerException(shift.id());\n        if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n        return repo.save(SwapOffer.open(shift.id(), cmd.employee().id()));\n    }\n\n    @Override\n    public SwapOffer withdraw(final WithdrawOffer cmd) {\n        final SwapOffer offer = repo.get(cmd.offerId());\n        if (!offer.offeredBy().equals(cmd.employee().id())) throw new NotOfferOwnerException(offer.id());\n        // Succeeds only while the offer is OPEN.\n        return repo.markWithdrawn(offer.id())\n                .orElseThrow(() -> new SwapAlreadyTakenException(offer.id()));\n    }\n\n    @Override\n    public SwapOffer take(final TakeShift cmd) {\n        return tx.execute(status -> {\n            final SwapOffer offer = repo.get(cmd.offerId());\n            final Shift shift = schedule.getShift(offer.shiftId());\n            if (offer.offeredBy().equals(cmd.employee().id())) throw new OwnOfferException(offer.id());\n            if (!cmd.employee().teamIds().contains(shift.teamId())) throw new NotTeamMemberException(shift.teamId());\n            if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n            final SwapOffer taken = repo.markTaken(offer.id(), cmd.employee().id())\n                    .orElseThrow(() -> new SwapAlreadyTakenException(offer.id()));\n            events.publishEvent(new ShiftSwapTaken(taken));\n            return taken;\n        });\n    }\n\n    @Override\n    public SwapOffer decide(final DecideSwap cmd) {\n        return tx.execute(status -> {\n            final SwapOffer taken = repo.get(cmd.offerId());\n            final Shift shift = schedule.getShift(taken.shiftId());\n            if (!cmd.manager().managedTeamIds().contains(shift.teamId())) throw new NotTeamManagerException(shift.teamId());\n            if (!shift.startsAt().isAfter(OffsetDateTime.now())) throw new ShiftAlreadyStartedException(shift.id());\n            final UUID colleague = taken.takenBy();\n            // Approved: the shift moves. Rejected: the offer is OPEN again for the whole team.\n            final Optional<SwapOffer> changed = cmd.approve()\n                    ? repo.approve(taken.id(), cmd.manager().id())\n                    : repo.reopen(taken.id());\n            final SwapOffer decided = changed.orElseThrow(() -> new SwapAlreadyDecidedException(taken.id()));\n            if (cmd.approve()) schedule.reassign(decided.shiftId(), colleague);\n            events.publishEvent(new ShiftSwapDecided(decided, colleague, cmd.approve()));\n            return decided;\n        });\n    }\n}"
+            }
+          ]
+        }
+      },
+      {
+        "id": "rule-checker",
+        "name": "SwapRuleChecker",
+        "cluster": "mod-swap",
+        "change": "new",
+        "path": "backend/app-main/src/main/java/cz/smenar/shiftswap/service/SwapRuleChecker.java",
+        "impl": {
+          "lang": "java",
+          "code": "@Component\npublic class SwapRuleChecker {\n\n    static final Duration MIN_REST = Duration.ofHours(11);\n\n    private final ScheduleApi schedule;\n\n    public SwapRuleChecker(final ScheduleApi schedule) {\n        this.schedule = schedule;\n    }\n\n    public List<SwapViolation> check(final Shift offered, final Employee candidate) {\n        final List<SwapViolation> violations = new ArrayList<>();\n        if (!candidate.positionIds().contains(offered.positionId())) {\n            violations.add(SwapViolation.qualification());\n        }\n        final List<Shift> nearby = schedule.shiftsAround(candidate.id(),\n                offered.startsAt().minus(MIN_REST), offered.endsAt().plus(MIN_REST));\n        for (final Shift other : nearby) {\n            final Duration rest = other.startsAt().isBefore(offered.startsAt())\n                    ? Duration.between(other.endsAt(), offered.startsAt())\n                    : Duration.between(offered.endsAt(), other.startsAt());\n            if (rest.compareTo(Duration.ofHours(1)) < 0) {\n                violations.add(SwapViolation.noRest());   // the shifts overlap or follow each other: under 1 h\n            } else if (rest.compareTo(MIN_REST) < 0) {\n                violations.add(SwapViolation.restTime((int) rest.toHours()));\n            }\n        }\n        return violations;\n    }\n}"
+        }
+      },
+      {
+        "id": "swap-repo",
+        "name": "ShiftSwapRepoImpl",
+        "cluster": "mod-swap",
+        "change": "new",
+        "path": "backend/app-main/src/main/java/cz/smenar/shiftswap/persistence/ShiftSwapRepoImpl.java",
+        "impl": {
+          "lang": "java",
+          "code": "@Repository\npublic class ShiftSwapRepoImpl implements ShiftSwapRepo {\n\n    private final DSLContext dsl;\n\n    public ShiftSwapRepoImpl(final DSLContext dsl) {\n        this.dsl = dsl;\n    }\n\n    @Override\n    public List<SwapOffer> listOpen(final UUID teamId) {\n        return dsl.select(SHIFT_SWAP).from(SHIFT_SWAP)\n                .join(SHIFT).on(SHIFT.ID.eq(SHIFT_SWAP.SHIFT_ID))\n                .where(SHIFT.TEAM_ID.eq(teamId), SHIFT_SWAP.STATUS.eq(OPEN), SHIFT.STARTS_AT.gt(currentOffsetDateTime()))\n                .orderBy(SHIFT.STARTS_AT)\n                .fetch(SwapOffer.MAPPER);\n    }\n\n    @Override\n    public List<SwapOffer> listTaken(final UUID teamId) {\n        return dsl.select(SHIFT_SWAP).from(SHIFT_SWAP)\n                .join(SHIFT).on(SHIFT.ID.eq(SHIFT_SWAP.SHIFT_ID))\n                .where(SHIFT.TEAM_ID.eq(teamId), SHIFT_SWAP.STATUS.eq(TAKEN), SHIFT.STARTS_AT.gt(currentOffsetDateTime()))\n                .orderBy(SHIFT.STARTS_AT)\n                .fetch(SwapOffer.MAPPER);\n    }\n\n    // Every change of status is one conditional UPDATE: of two requests only the first finds its row.\n    @Override\n    public Optional<SwapOffer> markTaken(final UUID offerId, final UUID employeeId) {\n        return dsl.update(SHIFT_SWAP)\n                .set(SHIFT_SWAP.STATUS, TAKEN)\n                .set(SHIFT_SWAP.TAKEN_BY, employeeId)\n                .where(SHIFT_SWAP.ID.eq(offerId), SHIFT_SWAP.STATUS.eq(OPEN))\n                .returningResult(SHIFT_SWAP)\n                .fetchOptional(SwapOffer.MAPPER);\n    }\n\n    @Override\n    public Optional<SwapOffer> markWithdrawn(final UUID offerId) {\n        return dsl.update(SHIFT_SWAP)\n                .set(SHIFT_SWAP.STATUS, WITHDRAWN)\n                .where(SHIFT_SWAP.ID.eq(offerId), SHIFT_SWAP.STATUS.eq(OPEN))\n                .returningResult(SHIFT_SWAP)\n                .fetchOptional(SwapOffer.MAPPER);\n    }\n\n    @Override\n    public Optional<SwapOffer> approve(final UUID offerId, final UUID managerId) {\n        return dsl.update(SHIFT_SWAP)\n                .set(SHIFT_SWAP.STATUS, APPROVED)\n                .set(SHIFT_SWAP.DECIDED_BY, managerId)\n                .where(SHIFT_SWAP.ID.eq(offerId), SHIFT_SWAP.STATUS.eq(TAKEN))\n                .returningResult(SHIFT_SWAP)\n                .fetchOptional(SwapOffer.MAPPER);\n    }\n\n    @Override\n    public Optional<SwapOffer> reopen(final UUID offerId) {\n        return dsl.update(SHIFT_SWAP)\n                .set(SHIFT_SWAP.STATUS, OPEN)\n                .setNull(SHIFT_SWAP.TAKEN_BY)\n                .where(SHIFT_SWAP.ID.eq(offerId), SHIFT_SWAP.STATUS.eq(TAKEN))\n                .returningResult(SHIFT_SWAP)\n                .fetchOptional(SwapOffer.MAPPER);\n    }\n}"
+        }
+      },
+      {
+        "id": "schedule-api",
+        "name": "ScheduleApi",
+        "cluster": "mod-schedule",
+        "change": "modified",
+        "path": "backend/app-main/src/main/java/cz/smenar/schedule/ScheduleApi.java",
+        "summary": "Veřejné rozhraní rozpisu dostane 2 operace.",
+        "impl": {
+          "lang": "java",
+          "code": "public interface ScheduleApi {\n\n    Shift getShift(UUID shiftId);\n\n    Map<UUID, Shift> getShifts(Collection<UUID> shiftIds);\n\n    List<Shift> listWeek(UUID teamId, LocalDate weekStart);\n\n    /** Moves the shift to another employee and publishes ShiftReassigned. */\n    void reassign(UUID shiftId, UUID employeeId);\n\n    /** Shifts of one employee that touch the given window, ordered by start. */\n    List<Shift> shiftsAround(UUID employeeId, OffsetDateTime from, OffsetDateTime to);\n}",
+          "before": "public interface ScheduleApi {\n\n    Shift getShift(UUID shiftId);\n\n    Map<UUID, Shift> getShifts(Collection<UUID> shiftIds);\n\n    List<Shift> listWeek(UUID teamId, LocalDate weekStart);\n}",
+          "capabilities": [
+            {
+              "capability": "C1",
+              "code": "public interface ScheduleApi {\n\n    Shift getShift(UUID shiftId);\n\n    Map<UUID, Shift> getShifts(Collection<UUID> shiftIds);\n\n    List<Shift> listWeek(UUID teamId, LocalDate weekStart);\n\n    /** Moves the shift to another employee and publishes ShiftReassigned. */\n    void reassign(UUID shiftId, UUID employeeId);\n}"
+            },
+            {
+              "capability": "C2",
+              "code": "public interface ScheduleApi {\n\n    Shift getShift(UUID shiftId);\n\n    Map<UUID, Shift> getShifts(Collection<UUID> shiftIds);\n\n    List<Shift> listWeek(UUID teamId, LocalDate weekStart);\n\n    /** Moves the shift to another employee and publishes ShiftReassigned. */\n    void reassign(UUID shiftId, UUID employeeId);\n\n    /** Shifts of one employee that touch the given window, ordered by start. */\n    List<Shift> shiftsAround(UUID employeeId, OffsetDateTime from, OffsetDateTime to);\n}",
+              "before": "public interface ScheduleApi {\n\n    Shift getShift(UUID shiftId);\n\n    Map<UUID, Shift> getShifts(Collection<UUID> shiftIds);\n\n    List<Shift> listWeek(UUID teamId, LocalDate weekStart);\n\n    /** Moves the shift to another employee and publishes ShiftReassigned. */\n    void reassign(UUID shiftId, UUID employeeId);\n}"
+            }
+          ]
+        }
+      },
+      {
+        "id": "messages",
+        "name": "MessageService",
+        "cluster": "mod-messages",
+        "change": "reused",
+        "path": "backend/app-main/src/main/java/cz/smenar/messages/MessageService.java",
+        "summary": "Stávající zprávy v aplikaci. Poslouchá události převzetí a rozhodnutí."
+      },
+      {
+        "id": "swap-table",
+        "name": "tabulka shift_swap",
+        "cluster": "db",
+        "change": "new",
+        "path": "backend/app-main/src/main/resources/liquibase/changelog.xml",
+        "impl": {
+          "lang": "xml",
+          "code": "<changeSet id=\"shift_swap\" author=\"novak\" dbms=\"postgresql\">\n    <comment>One active offer per shift; the partial unique index enforces it</comment>\n    <sql>\n        CREATE TABLE shift_swap (\n            id          uuid PRIMARY KEY,\n            shift_id    uuid NOT NULL REFERENCES shift (id),\n            offered_by  uuid NOT NULL REFERENCES employee (id),\n            taken_by    uuid REFERENCES employee (id),\n            decided_by  uuid REFERENCES employee (id),\n            status      text NOT NULL DEFAULT 'OPEN'\n                        CHECK (status IN ('OPEN', 'TAKEN', 'APPROVED', 'WITHDRAWN')),\n            created_at  timestamptz NOT NULL DEFAULT now()\n        );\n        CREATE UNIQUE INDEX shift_swap_one_active\n            ON shift_swap (shift_id) WHERE status IN ('OPEN', 'TAKEN');\n    </sql>\n</changeSet>"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-page-offers",
+        "from": "schedule-page",
+        "to": "swap-offers"
+      },
+      {
+        "id": "e-page-approvals",
+        "from": "schedule-page",
+        "to": "swap-approvals"
+      },
+      {
+        "id": "e-approvals-schema",
+        "from": "swap-approvals",
+        "to": "swap-schema",
+        "label": "swapApprovals, decideSwap"
+      },
+      {
+        "id": "e-page-card",
+        "from": "schedule-page",
+        "to": "shift-card",
+        "label": "WeekGrid"
+      },
+      {
+        "id": "e-offers-item",
+        "from": "swap-offers",
+        "to": "swap-offer-item"
+      },
+      {
+        "id": "e-card-mut",
+        "from": "shift-card",
+        "to": "use-swap-mutations",
+        "label": "offerShift, withdrawOffer"
+      },
+      {
+        "id": "e-item-mut",
+        "from": "swap-offer-item",
+        "to": "use-swap-mutations",
+        "label": "takeShift"
+      },
+      {
+        "id": "e-offers-schema",
+        "from": "swap-offers",
+        "to": "swap-schema",
+        "label": "query swapOffers"
+      },
+      {
+        "id": "e-mut-schema",
+        "from": "use-swap-mutations",
+        "to": "swap-schema",
+        "label": "mutation"
+      },
+      {
+        "id": "e-schema-ctrl",
+        "from": "swap-schema",
+        "to": "swap-controller"
+      },
+      {
+        "id": "e-ctrl-service",
+        "from": "swap-controller",
+        "to": "swap-service"
+      },
+      {
+        "id": "e-service-rules",
+        "from": "swap-service",
+        "to": "rule-checker",
+        "label": "check()"
+      },
+      {
+        "id": "e-service-repo",
+        "from": "swap-service",
+        "to": "swap-repo"
+      },
+      {
+        "id": "e-service-sched",
+        "from": "swap-service",
+        "to": "schedule-api",
+        "label": "reassign()"
+      },
+      {
+        "id": "e-service-messages",
+        "from": "swap-service",
+        "to": "messages",
+        "label": "ShiftSwapTaken, ShiftSwapDecided"
+      },
+      {
+        "id": "e-rules-sched",
+        "from": "rule-checker",
+        "to": "schedule-api",
+        "label": "shiftsAround()"
+      },
+      {
+        "id": "e-repo-table",
+        "from": "swap-repo",
+        "to": "swap-table"
+      }
+    ]
+  },
+  "symbols": [
+    {
+      "id": "shift-swap-api",
+      "name": "ShiftSwapApi",
+      "kind": "service",
+      "status": "proposed",
+      "node": "swap-service"
+    },
+    {
+      "id": "shift-swap-repo",
+      "name": "ShiftSwapRepo",
+      "kind": "service",
+      "status": "proposed",
+      "node": "swap-repo"
+    },
+    {
+      "id": "swap-offer",
+      "name": "SwapOffer",
+      "kind": "type",
+      "status": "proposed",
+      "path": "backend/app-main/src/main/java/cz/smenar/shiftswap/model/SwapOffer.java",
+      "lang": "java",
+      "code": "public record SwapOffer(@NonNull UUID id, @NonNull UUID shiftId, @NonNull UUID offeredBy,\n                        @Nullable UUID takenBy, @NonNull SwapStatus status,\n                        @NonNull List<SwapViolation> violations) {\n\n    public static SwapOffer open(final UUID shiftId, final UUID offeredBy) {\n        return new SwapOffer(UUID.randomUUID(), shiftId, offeredBy, null, SwapStatus.OPEN, List.of());\n    }\n\n    public SwapOffer withViolations(final List<SwapViolation> found) {\n        return new SwapOffer(id, shiftId, offeredBy, takenBy, status, List.copyOf(found));\n    }\n}"
+    },
+    {
+      "id": "swap-offer-dto",
+      "name": "SwapOfferDto",
+      "kind": "type",
+      "status": "proposed",
+      "path": "backend/app-main/src/main/java/cz/smenar/graphql/shiftswap/dto/SwapOfferDto.java",
+      "lang": "java",
+      "code": "public record SwapOfferDto(UUID id, UUID shiftId, UUID offeredById, UUID takenById,\n                          SwapStatus status, List<SwapViolation> violations) implements NodeDto {\n\n    public static SwapOfferDto from(final SwapOffer offer) {\n        return new SwapOfferDto(offer.id(), offer.shiftId(), offer.offeredBy(), offer.takenBy(),\n                offer.status(), offer.violations());\n    }\n}"
+    },
+    {
+      "id": "swap-violation",
+      "name": "SwapViolation",
+      "kind": "type",
+      "status": "proposed",
+      "path": "backend/app-main/src/main/java/cz/smenar/shiftswap/model/SwapViolation.java",
+      "lang": "java",
+      "code": "public record SwapViolation(@NonNull SwapRule rule, @Nullable Integer restHours) {\n\n    public static SwapViolation qualification() {\n        return new SwapViolation(SwapRule.QUALIFICATION, null);\n    }\n\n    public static SwapViolation noRest() {\n        return new SwapViolation(SwapRule.NO_REST, null);\n    }\n\n    public static SwapViolation restTime(final int restHours) {\n        return new SwapViolation(SwapRule.REST_TIME, restHours);\n    }\n}"
+    },
+    {
+      "id": "swap-already-taken",
+      "name": "SwapAlreadyTakenException",
+      "kind": "class",
+      "status": "proposed",
+      "path": "backend/app-main/src/main/java/cz/smenar/shiftswap/exceptions/SwapAlreadyTakenException.java",
+      "lang": "java",
+      "code": "public class SwapAlreadyTakenException extends RuntimeException implements CodedError {\n\n    public SwapAlreadyTakenException(final UUID offerId) {\n        super(\"Swap offer was already taken or closed: \" + offerId);\n    }\n\n    @Override\n    public String code() {\n        return \"SWAP_ALREADY_TAKEN\";\n    }\n}"
+    },
+    {
+      "id": "shift-swap-taken",
+      "name": "ShiftSwapTaken",
+      "kind": "type",
+      "status": "proposed",
+      "path": "backend/app-main/src/main/java/cz/smenar/shiftswap/event/ShiftSwapTaken.java",
+      "lang": "java",
+      "code": "/** Published in the transaction of take(). MessageService tells the employee who offered the shift and the team manager. */\npublic record ShiftSwapTaken(@NonNull SwapOffer offer) {\n}"
+    },
+    {
+      "id": "shift-swap-decided",
+      "name": "ShiftSwapDecided",
+      "kind": "type",
+      "status": "proposed",
+      "path": "backend/app-main/src/main/java/cz/smenar/shiftswap/event/ShiftSwapDecided.java",
+      "lang": "java",
+      "code": "/** Published in the transaction of decide(). MessageService tells both employees. */\npublic record ShiftSwapDecided(@NonNull SwapOffer offer, @NonNull UUID colleagueId, boolean approved) {\n}"
+    },
+    {
+      "id": "swap-offers-query",
+      "name": "useSwapOffersSuspenseQuery",
+      "kind": "operation",
+      "status": "proposed",
+      "path": "fe/packages/shift-swap/src/SwapOffers/graphql/queries/swapOffers.graphql",
+      "lang": "graphql",
+      "code": "query swapOffers($teamId: ID!) {\n  team(id: $teamId) {\n    ...SwapOffers\n  }\n}"
+    },
+    {
+      "id": "swap-offers-fragment",
+      "name": "useSwapOffersFragment",
+      "kind": "operation",
+      "status": "proposed",
+      "path": "fe/packages/shift-swap/src/SwapOffers/graphql/fragments/SwapOffers.graphql",
+      "lang": "graphql",
+      "code": "fragment SwapOffers on Team {\n  id\n  swapOffers(first: 20) {\n    edges { node { ...SwapOfferItem } }\n  }\n}"
+    },
+    {
+      "id": "swap-offer-item-fragment",
+      "name": "useSwapOfferItemFragment",
+      "kind": "operation",
+      "status": "proposed",
+      "path": "fe/packages/shift-swap/src/SwapOffers/graphql/fragments/SwapOfferItem.graphql",
+      "lang": "graphql",
+      "code": "fragment SwapOfferItem on SwapOffer {\n  id\n  status\n  shift { id startsAt endsAt position { id name } }\n  offeredBy { id name }\n  violations { rule restHours }\n}"
+    },
+    {
+      "id": "swap-approvals-query",
+      "name": "useSwapApprovalsSuspenseQuery",
+      "kind": "operation",
+      "status": "proposed",
+      "path": "fe/packages/shift-swap/src/SwapApprovals/graphql/queries/swapApprovals.graphql",
+      "lang": "graphql",
+      "code": "query swapApprovals($teamId: ID!) {\n  team(id: $teamId) {\n    id\n    swapApprovals { ...SwapOfferItem takenBy { id name } }\n  }\n}"
+    },
+    {
+      "id": "decide-swap-mutation",
+      "name": "useDecideSwapMutation",
+      "kind": "operation",
+      "status": "proposed",
+      "path": "fe/packages/shift-swap/src/SwapApprovals/graphql/mutations/decideSwap.graphql",
+      "lang": "graphql",
+      "code": "mutation decideSwap($offerId: ID!, $approve: Boolean!) {\n  decideSwap(offerId: $offerId, approve: $approve) {\n    id\n    status\n    takenBy { id name }\n  }\n}"
+    },
+    {
+      "id": "take-shift-mutation",
+      "name": "useTakeShiftMutation",
+      "kind": "operation",
+      "status": "proposed",
+      "path": "fe/packages/shift-swap/src/SwapOffers/graphql/mutations/takeShift.graphql",
+      "lang": "graphql",
+      "code": "mutation takeShift($offerId: ID!) {\n  takeShift(offerId: $offerId) {\n    ...SwapOfferItem\n    takenBy { id name }\n  }\n}"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "name": "Nabídka vlastní směny",
+      "status": "proposed",
+      "source": "záměr funkce",
+      "nodes": [
+        "shift-card",
+        "swap-service"
+      ],
+      "definition": [
+        "Nabídnout jde jen vlastní směnu.",
+        "Nabídnout jde jen směnu, která ještě nezačala.",
+        "Jedna směna má nejvýš 1 aktivní nabídku.",
+        "Zaměstnanec může nabídku stáhnout, dokud směnu nikdo nepřevezme."
+      ]
+    },
+    {
+      "id": "AC-2",
+      "name": "Nabídky vidí celý tým",
+      "status": "proposed",
+      "source": "záměr funkce",
+      "nodes": [
+        "swap-offers",
+        "swap-offer-item",
+        "swap-repo"
+      ],
+      "definition": [
+        "Panel vedle rozpisu ukazuje otevřené nabídky týmu.",
+        "Nabídky jsou seřazené podle začátku směny.",
+        "Nabídka zmizí nejpozději, když směna začne.",
+        "Vlastní nabídku zaměstnanec vidí bez tlačítka Převzít."
+      ]
+    },
+    {
+      "id": "AC-3",
+      "name": "Převzetí kolegou",
+      "status": "proposed",
+      "source": "záměr funkce",
+      "nodes": [
+        "swap-offer-item",
+        "use-swap-mutations",
+        "swap-service",
+        "messages"
+      ],
+      "definition": [
+        "Kolega ze stejného týmu převezme nabídnutou směnu jedním kliknutím.",
+        "Vlastní směnu ani směnu, která už začala, převzít nejde.",
+        "Nabídka pak ostatním zmizí z panelu.",
+        "Původní zaměstnanec a vedoucí dostanou zprávu o převzetí."
+      ]
+    },
+    {
+      "id": "AC-4",
+      "name": "Jen jedno převzetí",
+      "status": "proposed",
+      "source": "omezení: integrita dat",
+      "nodes": [
+        "swap-repo",
+        "swap-service",
+        "use-swap-mutations"
+      ],
+      "definition": [
+        "Jednu nabídnutou směnu převezme nejvýš 1 kolega.",
+        "Při současném kliknutí uspěje první požadavek.",
+        "Druhý kolega dostane zprávu „Směnu už převzal někdo jiný“."
+      ]
+    },
+    {
+      "id": "AC-5",
+      "name": "Odpočinek mezi směnami",
+      "value": "11 h",
+      "status": "proposed",
+      "source": "omezení: zákoník práce § 90 odst. 1",
+      "nodes": [
+        "rule-checker",
+        "swap-offer-item",
+        "swap-service"
+      ],
+      "definition": [
+        "Mezi koncem jedné směny a začátkem další má zaměstnanec aspoň 11 h odpočinku.",
+        "Kratší odpočinek, který zákon ve výjimkách dovoluje, Směnář nepovolí.",
+        "Nabídka, která by odpočinek zkrátila, má neaktivní tlačítko Převzít.",
+        "U nabídky je důvod a délka odpočinku, která by zbyla.",
+        "Směna, která na jinou navazuje nebo se s ní kryje, má jiný důvod.",
+        "Ten důvod zní „Směna navazuje na tvou jinou směnu“.",
+        "Takové převzetí odmítne i server."
+      ]
+    },
+    {
+      "id": "AC-6",
+      "name": "Kvalifikace pro pozici",
+      "status": "proposed",
+      "source": "záměr funkce",
+      "nodes": [
+        "rule-checker",
+        "swap-offer-item",
+        "swap-service"
+      ],
+      "definition": [
+        "Směnu převezme jen zaměstnanec, který smí pracovat na její pozici.",
+        "Bez kvalifikace je tlačítko Převzít neaktivní.",
+        "Nabídka říká, která pozice zaměstnanci chybí.",
+        "Takové převzetí odmítne i server."
+      ]
+    },
+    {
+      "id": "AC-7",
+      "name": "Rozpis po předání",
+      "value": "15 s",
+      "status": "proposed",
+      "source": "záměr funkce",
+      "nodes": [
+        "schedule-api",
+        "swap-service",
+        "shift-card",
+        "use-swap-mutations",
+        "swap-offers"
+      ],
+      "definition": [
+        "Po schválení patří směna kolegovi, který ji převzal.",
+        "Rozpis ukáže změnu oběma zaměstnancům do 15 s bez obnovení stránky.",
+        "Týdenní hodiny obou zaměstnanců se přepočítají."
+      ]
+    },
+    {
+      "id": "AC-8",
+      "name": "Nepřevzatá směna",
+      "status": "open",
+      "source": "záměr funkce",
+      "nodes": [
+        "swap-service"
+      ],
+      "definition": [
+        "Dokud nabídnutou směnu nikdo nepřevezme, patří původnímu zaměstnanci."
+      ]
+    },
+    {
+      "id": "AC-9",
+      "name": "Schválení vedoucím",
+      "status": "proposed",
+      "source": "záměr funkce",
+      "nodes": [
+        "swap-approvals",
+        "swap-service",
+        "swap-controller",
+        "swap-repo"
+      ],
+      "definition": [
+        "Převzatou směnu schvaluje vedoucí.",
+        "Do schválení patří směna původnímu zaměstnanci.",
+        "Po zamítnutí je nabídka znovu otevřená."
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S-1",
+      "title": "Petra nabídne sobotní směnu",
+      "kind": "normal",
+      "status": "proposed",
+      "criteria": [
+        "AC-1",
+        "AC-2"
+      ],
+      "preconditions": [
+        "Petra Malá má v sobotu ranní směnu 7:00–15:00 na pozici Bar.",
+        "Směna nemá žádnou nabídku."
+      ],
+      "steps": [
+        "Petra na kartě směny zvolí Nabídnout směnu."
+      ],
+      "expected": [
+        "Karta směny má štítek Nabídnutá.",
+        "Tomáš Král a Lucie Horová vidí nabídku v panelu Nabídnuté směny.",
+        "Petra vidí svou nabídku v panelu bez tlačítka Převzít.",
+        "Petra může nabídku stáhnout."
+      ],
+      "visual": {
+        "kind": "states",
+        "states": [
+          {
+            "id": "open",
+            "label": "Nabídnutá"
+          },
+          {
+            "id": "taken",
+            "label": "Čeká na schválení"
+          },
+          {
+            "id": "approved",
+            "label": "Předaná"
+          },
+          {
+            "id": "withdrawn",
+            "label": "Stažená",
+            "tone": "muted"
+          }
+        ],
+        "transitions": [
+          {
+            "from": "open",
+            "to": "taken",
+            "label": "kolega převezme"
+          },
+          {
+            "from": "taken",
+            "to": "approved",
+            "label": "vedoucí schválí"
+          },
+          {
+            "from": "taken",
+            "to": "open",
+            "label": "vedoucí zamítne"
+          },
+          {
+            "from": "open",
+            "to": "withdrawn",
+            "label": "Petra stáhne"
+          }
+        ],
+        "current": "open"
+      }
+    },
+    {
+      "id": "S-2",
+      "title": "Tomáš převezme směnu",
+      "kind": "normal",
+      "status": "proposed",
+      "criteria": [
+        "AC-3",
+        "AC-9"
+      ],
+      "preconditions": [
+        "Petřina sobotní směna 7:00–15:00 je nabídnutá.",
+        "Tomáš Král má pozici Bar a v pátek ani v sobotu nepracuje.",
+        "Nabídku vidí také Lucie Horová."
+      ],
+      "steps": [
+        "Tomáš v panelu Nabídnuté směny zvolí Převzít."
+      ],
+      "expected": [
+        "Nabídka má stav Čeká na schválení.",
+        "Nabídka zmizí Lucii z panelu.",
+        "Petra a vedoucí Jana Veselá dostanou zprávu „Tomáš převzal směnu So 7:00–15:00“.",
+        "Směna zůstává v řádku Petry."
+      ],
+      "visual": {
+        "kind": "sequence",
+        "actors": [
+          "Tomáš",
+          "Směnář",
+          "Petra",
+          "Jana"
+        ],
+        "messages": [
+          {
+            "from": "Tomáš",
+            "to": "Směnář",
+            "label": "Převzít"
+          },
+          {
+            "from": "Směnář",
+            "to": "Petra",
+            "label": "zpráva o převzetí",
+            "async": true
+          },
+          {
+            "from": "Směnář",
+            "to": "Jana",
+            "label": "žádost o schválení",
+            "async": true
+          },
+          {
+            "from": "Jana",
+            "to": "Jana",
+            "label": "zatím nerozhodla",
+            "tone": "open"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S-3",
+      "title": "Jana schválí předání",
+      "kind": "normal",
+      "status": "proposed",
+      "criteria": [
+        "AC-7",
+        "AC-9"
+      ],
+      "preconditions": [
+        "Tomáš převzal Petřinu sobotní směnu 7:00–15:00.",
+        "Převzetí čeká na schválení.",
+        "Petra má v týdnu 40 h, Tomáš 22 h."
+      ],
+      "steps": [
+        "Jana Veselá předání schválí."
+      ],
+      "expected": [
+        "Sobotní směna je v řádku Tomáše.",
+        "Petra má v týdnu 32 h.",
+        "Tomáš má v týdnu 30 h.",
+        "Petra i Tomáš vidí změnu do 15 s bez obnovení stránky."
+      ],
+      "visual": {
+        "kind": "change",
+        "items": [
+          {
+            "label": "So 7:00–15:00",
+            "from": "Petra Malá",
+            "to": "Tomáš Král",
+            "tone": "changed"
+          },
+          {
+            "label": "Petra, hodiny v týdnu",
+            "from": "40 h",
+            "to": "32 h",
+            "tone": "changed"
+          },
+          {
+            "label": "Tomáš, hodiny v týdnu",
+            "from": "22 h",
+            "to": "30 h",
+            "tone": "changed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S-4",
+      "title": "Dva kolegové současně",
+      "kind": "edge",
+      "status": "proposed",
+      "criteria": [
+        "AC-4"
+      ],
+      "preconditions": [
+        "Petřina sobotní směna je nabídnutá.",
+        "Tomáš i Lucie mají nabídku otevřenou."
+      ],
+      "steps": [
+        "Tomáš zvolí Převzít.",
+        "Lucie zvolí Převzít o 200 ms později."
+      ],
+      "expected": [
+        "Směnu převezme Tomáš.",
+        "Lucie vidí zprávu „Směnu už převzal někdo jiný“.",
+        "Nabídka Lucii zmizí z panelu."
+      ],
+      "visual": {
+        "kind": "sequence",
+        "actors": [
+          "Tomáš",
+          "Lucie",
+          "Server",
+          "shift_swap"
+        ],
+        "messages": [
+          {
+            "from": "Tomáš",
+            "to": "Server",
+            "label": "takeShift"
+          },
+          {
+            "from": "Lucie",
+            "to": "Server",
+            "label": "takeShift"
+          },
+          {
+            "from": "Server",
+            "to": "shift_swap",
+            "label": "UPDATE … WHERE status = OPEN",
+            "tone": "new"
+          },
+          {
+            "from": "Server",
+            "to": "Tomáš",
+            "label": "TAKEN",
+            "tone": "new"
+          },
+          {
+            "from": "Server",
+            "to": "shift_swap",
+            "label": "UPDATE: 0 řádků"
+          },
+          {
+            "from": "Server",
+            "to": "Lucie",
+            "label": "SWAP_ALREADY_TAKEN",
+            "tone": "conflict"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S-5",
+      "title": "Krátký odpočinek",
+      "kind": "failure",
+      "status": "proposed",
+      "criteria": [
+        "AC-5"
+      ],
+      "preconditions": [
+        "Tomáš Král má ve středu ranní směnu 5:00–11:00.",
+        "Lucie Horová nabízí středeční večerní směnu 18:00–23:00 na pozici Bar."
+      ],
+      "steps": [
+        "Tomáš otevře panel Nabídnuté směny."
+      ],
+      "expected": [
+        "U nabídky je text „Odpočinek by byl jen 7 h, potřebuješ 11 h“.",
+        "Tlačítko Převzít je neaktivní.",
+        "Server převzetí odmítne, i když ho Tomáš pošle jinou cestou."
+      ],
+      "visual": {
+        "kind": "timeline",
+        "start": "04:00",
+        "end": "24:00",
+        "caption": "Mezi směnami zbývá 7 h, pravidlo žádá 11 h.",
+        "lanes": [
+          {
+            "label": "Tomáš, středa",
+            "items": [
+              {
+                "label": "Ranní",
+                "from": "05:00",
+                "to": "11:00",
+                "tone": "base"
+              },
+              {
+                "label": "odpočinek 7 h",
+                "from": "11:00",
+                "to": "18:00",
+                "tone": "muted"
+              },
+              {
+                "label": "Nabídka",
+                "from": "18:00",
+                "to": "23:00",
+                "tone": "conflict"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "S-6",
+      "title": "Chybí kvalifikace",
+      "kind": "failure",
+      "status": "proposed",
+      "criteria": [
+        "AC-6"
+      ],
+      "preconditions": [
+        "Petra nabízí sobotní směnu na pozici Bar.",
+        "Ondra Bílý má jen pozici Kuchyně."
+      ],
+      "steps": [
+        "Ondra otevře panel Nabídnuté směny."
+      ],
+      "expected": [
+        "U nabídky je text „Nemáš pozici Bar“.",
+        "Tlačítko Převzít je neaktivní."
+      ],
+      "visual": {
+        "kind": "matrix",
+        "title": "Kdo smí převzít směnu na pozici",
+        "rows": [
+          "Petra Malá",
+          "Tomáš Král",
+          "Lucie Horová",
+          "Ondra Bílý"
+        ],
+        "cols": [
+          "Bar",
+          "Pokladna",
+          "Kuchyně"
+        ],
+        "cells": [
+          [
+            "✓",
+            "✓",
+            "—"
+          ],
+          [
+            "✓",
+            "—",
+            "—"
+          ],
+          [
+            "✓",
+            "✓",
+            "—"
+          ],
+          [
+            "—",
+            "—",
+            "✓"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "S-7",
+      "title": "Směnu nikdo nepřevezme",
+      "kind": "edge",
+      "status": "open",
+      "criteria": [
+        "AC-8"
+      ],
+      "preconditions": [
+        "Petra nabídla sobotní směnu 7:00–15:00 ve středu v 7:00.",
+        "Do začátku směny zbývá 72 h.",
+        "Žádný kolega směnu nepřevzal."
+      ],
+      "steps": [
+        "Čas běží až do začátku směny."
+      ],
+      "expected": null,
+      "visual": {
+        "kind": "timeline",
+        "start": 0,
+        "end": 80,
+        "caption": "Osa: hodiny od nabídnutí. Směna začíná v hodině 72.",
+        "lanes": [
+          {
+            "label": "Nabídka",
+            "items": [
+              {
+                "label": "otevřená, konec nerozhodnutý",
+                "from": 0,
+                "to": 72,
+                "tone": "open"
+              }
+            ]
+          },
+          {
+            "label": "Směna So 7–15",
+            "items": [
+              {
+                "label": "",
+                "from": 72,
+                "to": 80,
+                "tone": "base"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "S-8",
+      "title": "Jana převzetí zamítne",
+      "kind": "edge",
+      "status": "proposed",
+      "criteria": [
+        "AC-9"
+      ],
+      "preconditions": [
+        "Tomáš převzal Petřinu sobotní směnu 7:00–15:00.",
+        "Převzetí čeká na schválení."
+      ],
+      "steps": [
+        "Jana Veselá převzetí zamítne."
+      ],
+      "expected": [
+        "Nabídka má znovu stav Nabídnutá.",
+        "Směna zůstává Petře.",
+        "Nabídku znovu vidí Tomáš i Lucie.",
+        "Petra a Tomáš dostanou zprávu „Vedoucí převzetí zamítla“."
+      ],
+      "visual": {
+        "kind": "states",
+        "states": [
+          {
+            "id": "open",
+            "label": "Nabídnutá"
+          },
+          {
+            "id": "taken",
+            "label": "Čeká na schválení"
+          },
+          {
+            "id": "approved",
+            "label": "Předaná"
+          },
+          {
+            "id": "withdrawn",
+            "label": "Stažená",
+            "tone": "muted"
+          }
+        ],
+        "transitions": [
+          {
+            "from": "open",
+            "to": "taken",
+            "label": "kolega převezme"
+          },
+          {
+            "from": "taken",
+            "to": "approved",
+            "label": "vedoucí schválí"
+          },
+          {
+            "from": "taken",
+            "to": "open",
+            "label": "vedoucí zamítne",
+            "tone": "changed"
+          },
+          {
+            "from": "open",
+            "to": "withdrawn",
+            "label": "Petra stáhne"
+          }
+        ],
+        "current": "open"
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-2",
+      "text": "Co se stane, když nabídnutou směnu nikdo nepřevezme?",
+      "affects": [
+        "AC-8",
+        "S-7"
+      ],
+      "options": [
+        {
+          "label": "Platí do začátku směny",
+          "impact": "Petra se až na poslední chvíli dozví, že jde do práce.",
+          "expected": [
+            "Nabídka je otevřená až do soboty 7:00.",
+            "V 7:00 nabídka zmizí a směnu má Petra."
+          ],
+          "visual": {
+            "kind": "timeline",
+            "start": 0,
+            "end": 80,
+            "caption": "Nabídka trvá celých 72 h.",
+            "lanes": [
+              {
+                "label": "Nabídka",
+                "items": [
+                  {
+                    "label": "otevřená",
+                    "from": 0,
+                    "to": 72,
+                    "tone": "base"
+                  }
+                ]
+              },
+              {
+                "label": "Směna So 7–15",
+                "items": [
+                  {
+                    "label": "",
+                    "from": 72,
+                    "to": 80,
+                    "tone": "base"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "label": "Vyprší 24 h předem",
+          "impact": "Petra i vedoucí mají den na jiné řešení.",
+          "expected": [
+            "V pátek v 7:00 nabídka vyprší.",
+            "Petra a Jana Veselá dostanou zprávu „Směnu nikdo nepřevzal“.",
+            "Směnu má dál Petra."
+          ],
+          "visual": {
+            "kind": "timeline",
+            "start": 0,
+            "end": 80,
+            "caption": "Nabídka končí v hodině 48, den před směnou.",
+            "lanes": [
+              {
+                "label": "Nabídka",
+                "items": [
+                  {
+                    "label": "otevřená",
+                    "from": 0,
+                    "to": 48,
+                    "tone": "base"
+                  },
+                  {
+                    "label": "vypršela",
+                    "from": 48,
+                    "to": 72,
+                    "tone": "muted"
+                  }
+                ]
+              },
+              {
+                "label": "Směna So 7–15",
+                "items": [
+                  {
+                    "label": "",
+                    "from": 72,
+                    "to": 80,
+                    "tone": "base"
+                  }
+                ]
+              },
+              {
+                "label": "Zprávy",
+                "items": [
+                  {
+                    "label": "Petře a Janě",
+                    "from": 48,
+                    "to": 72,
+                    "tone": "new"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "Q-3",
+      "text": "Jak dlouho smí převzetí čekat na schválení?",
+      "affects": [
+        "AC-9",
+        "S-2"
+      ],
+      "options": [
+        {
+          "label": "Čeká do začátku směny",
+          "impact": "Převzetí čeká, dokud vedoucí nerozhodne. Když nerozhodne do začátku směny, odpracuje ji Petra.",
+          "expected": [
+            "Převzetí čeká na Janu Veselou až do začátku směny.",
+            "V sobotu v 7:00 bez rozhodnutí převzetí zanikne a směnu má Petra."
+          ],
+          "visual": {
+            "kind": "sequence",
+            "actors": [
+              "Tomáš",
+              "Směnář",
+              "Petra",
+              "Jana"
+            ],
+            "messages": [
+              {
+                "from": "Tomáš",
+                "to": "Směnář",
+                "label": "Převzít"
+              },
+              {
+                "from": "Směnář",
+                "to": "Petra",
+                "label": "zpráva o převzetí",
+                "async": true
+              },
+              {
+                "from": "Směnář",
+                "to": "Jana",
+                "label": "žádost o schválení",
+                "async": true
+              },
+              {
+                "from": "Jana",
+                "to": "Směnář",
+                "label": "rozhodne kdykoli do začátku směny"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Nejdéle 24 h",
+          "impact": "Po 24 h bez rozhodnutí je nabídka znovu otevřená pro celý tým.",
+          "recommended": true,
+          "reason": "Vedoucí na dovolené nezablokuje směnu, kterou může převzít jiný kolega.",
+          "expected": [
+            "Po 24 h bez rozhodnutí má nabídka znovu stav Nabídnutá.",
+            "Tomáš a Petra dostanou zprávu „Vedoucí nerozhodla včas“."
+          ],
+          "visual": {
+            "kind": "sequence",
+            "actors": [
+              "Tomáš",
+              "Směnář",
+              "Petra",
+              "Jana"
+            ],
+            "messages": [
+              {
+                "from": "Tomáš",
+                "to": "Směnář",
+                "label": "Převzít"
+              },
+              {
+                "from": "Směnář",
+                "to": "Petra",
+                "label": "zpráva o převzetí",
+                "async": true
+              },
+              {
+                "from": "Směnář",
+                "to": "Jana",
+                "label": "žádost o schválení",
+                "async": true
+              },
+              {
+                "from": "Směnář",
+                "to": "Směnář",
+                "label": "24 h bez rozhodnutí: Nabídnutá",
+                "tone": "changed"
+              },
+              {
+                "from": "Směnář",
+                "to": "Tomáš",
+                "label": "„Vedoucí nerozhodla včas“",
+                "tone": "conflict"
+              },
+              {
+                "from": "Směnář",
+                "to": "Petra",
+                "label": "„Vedoucí nerozhodla včas“",
+                "tone": "conflict"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "discovery": [
+    {
+      "name": "Microsoft Teams Shifts",
+      "mechanism": "Převzatou nabídku směny dostane ke konečnému schválení vedoucí.",
+      "capabilities": [
+        "C1"
+      ],
+      "url": "https://support.microsoft.com/en-au/teams/shifts/request-open-shifts-swap-or-offer-shifts-in-shifts"
+    },
+    {
+      "name": "QuickBooks Payroll",
+      "mechanism": "Schvalování výměn má 3 režimy: bez schválení, jen když je vyměněná směna dražší, vždy. Firma nastaví uzávěrku, po které směnu vyměnit nejde.",
+      "capabilities": [
+        "C1"
+      ],
+      "url": "https://quickbooks.intuit.com/learn-support/en-au/help-article/worker-schedules/manage-shift-swapping/L9tqS6pe2_AU_en_AU"
+    }
+  ]
+}

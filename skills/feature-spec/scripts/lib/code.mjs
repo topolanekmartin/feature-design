@@ -155,7 +155,7 @@ function toRows(rows, lang, links, self) {
  * @returns {{views: object, links: object, warnings: string[]}}
  *
  * views[key][context]: key "n:<node id>" or "s:<symbol id>"; context "all" or a
- * module id. Each view: {code: rows, diff?: rows, verified?: true}.
+ * capability id. Each view: {code: rows, diff?: rows, verified?: true}.
  */
 export function buildViews(spec, { root } = {}) {
   const warnings = [];
@@ -186,7 +186,7 @@ export function buildViews(spec, { root } = {}) {
     const rows = marked ? marked.rows : before?.trim() ? diffLines(before, after) : [];
     if (rows.some((r) => r.k) && rows.some((r) => r.k !== 'add')) out.diff = toRows(rows, lang, links, self);
     if (base) {
-      // "before" is the planned result of another module, not today's file.
+      // "before" is the planned result of another capability, not today's file.
       if (base.verified) out.verified = true;
     } else if (before?.trim() && check) {
       const file = path && inRepo(root, path);
@@ -207,13 +207,13 @@ export function buildViews(spec, { root } = {}) {
     if (list(n.contracts).length) v.contracts = collect(toRows(n.contracts.map((t) => ({ k: '', t })), n.impl?.lang, links, self));
     if (n.impl) {
       v.all = view(`node ${n.id}.impl`, n.path, n.impl.lang, n.impl.code, n.impl.before, self);
-      // A module that builds on another one comes after it.
-      const left = [...list(n.impl.modules)];
-      const baseOf = (m) => (m.before === undefined ? undefined : n.impl.modules.find((o) => o !== m && lines(o.code).join('\n') === lines(m.before).join('\n')));
+      // A capability that builds on another one comes after it.
+      const left = [...list(n.impl.capabilities)];
+      const baseOf = (m) => (m.before === undefined ? undefined : n.impl.capabilities.find((o) => o !== m && lines(o.code).join('\n') === lines(m.before).join('\n')));
       while (left.length) {
         const ready = left.findIndex((m) => !left.includes(baseOf(m)));
         const [m] = left.splice(Math.max(ready, 0), 1);
-        v[m.module] = view(`node ${n.id}.impl.modules ${m.module}`, n.path, n.impl.lang, m.code, m.before ?? n.impl.before, self, v[baseOf(m)?.module]);
+        v[m.capability] = view(`node ${n.id}.impl.capabilities ${m.capability}`, n.path, n.impl.lang, m.code, m.before ?? n.impl.before, self, v[baseOf(m)?.capability]);
       }
     }
     if (n.impl || v.contracts) views[`n:${n.id}`] = v;

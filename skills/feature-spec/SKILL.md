@@ -1,9 +1,9 @@
 ---
 name: feature-spec
-description: Use when the user wants to design, add or specify a new capability in any software project — web or mobile app, API, CLI, library, game, data pipeline, infrastructure — what it must do, how it looks and behaves, acceptance criteria, scenarios, architecture or delivery modules — or asks to create, update, review or hand off a feature specification. Adapts to the current repository: its stack, conventions, names and existing specs. Keeps one structured spec (JSON) as the source of truth and renders a fixed, interactive HTML artifact with product preview, architecture with explorable implementation, criteria and scenarios. Works alongside superpowers:brainstorming (it leads the conversation; this skill holds the result). Not for bug fixes, small refactoring, running tests, code review or questions about existing code.
+description: Use when the user wants to design, add or specify a new feature in any software project — web or mobile app, API, CLI, library, game, data pipeline, infrastructure — what it must do, how it looks and behaves, acceptance criteria, scenarios, architecture or a split into capabilities — or asks to create, update, review or hand off a feature specification. Adapts to the current repository: its stack, conventions, names and existing specs. Keeps one structured spec (JSON) as the source of truth and renders a fixed, interactive HTML artifact with product preview, architecture with explorable implementation, criteria and scenarios. Works alongside superpowers:brainstorming (it leads the conversation; this skill holds the result). Not for bug fixes, small refactoring, running tests, code review or questions about existing code.
 license: MIT
 metadata:
-  version: "1.3.0"
+  version: "1.5.0"
 ---
 
 # Feature spec
@@ -25,7 +25,7 @@ node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" context
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" init docs/specs/<id> --id <id> --lang <user language> --title "<title>" --definition "<one sentence>"
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" validate docs/specs/<id>
 node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" render docs/specs/<id>
-node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" handoff docs/specs/<id> [--module M1] [--out docs/specs/<id>/handoff.md]
+node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" handoff docs/specs/<id> [--capability C1] [--out docs/specs/<id>/handoff.md]
 ```
 
 The plugin hook validates and re-renders after each edit of a spec directory and returns
@@ -46,11 +46,16 @@ errors to you. Without the hook, run `render` yourself.
    and `visual` to show its consequence.
 5. **First artifact early.** Write a partial `spec.json` and render it. Unknowns are `?`,
    not invented content.
-6. **Iterate.** Update the same spec. Keep ids stable. Re-render. Tell the user only what
+6. **Capabilities.** Look for parts of the feature that are usable on their own. Test each one:
+   "If we stopped the whole feature after it, would something meaningful and usable remain?"
+   No → it is an implementation step. Never split by layer, component, order, complexity or
+   effort. A split is optional: with no real value the feature stays whole. Discuss the split
+   with the user first; write `capabilities` only after approval. Details: [references/capabilities.md](references/capabilities.md).
+7. **Iterate.** Update the same spec. Keep ids stable. Re-render. Tell the user only what
    changed and what is still open.
-7. **Review** before you call the spec ready: dispatch the `spec-reviewer` agent with the
+8. **Review** before you call the spec ready: dispatch the `spec-reviewer` agent with the
    spec directory path. Fix confirmed findings.
-8. **Publish and hand off** when the user asks: [references/publishing.md](references/publishing.md).
+9. **Publish and hand off** when the user asks: [references/publishing.md](references/publishing.md).
 
 ## Integrity rules
 
@@ -59,9 +64,13 @@ errors to you. Without the hook, run `render` yourself.
   status without the user.
 - Expected behaviour not decided → `expected: null`, `status: "open"`. Never invent it.
 - Do not expand scope silently. New ideas enter as `proposed` and you say so in chat.
+- Four terms, never swapped: feature (the whole intent), capability (a part usable on its own),
+  component (an architecture node), implementation step (not in the spec).
 - Derive criteria from intent, user needs, scenarios and constraints, never from the
-  module list. Then map modules to them. Coverage = planned responsibility.
-- Architecture comes from the real codebase: real paths, real names, `=` for reused parts.
+  capability list. In a split feature, a criterion then belongs to the one capability that delivers
+  it. Coverage = planned responsibility.
+- Architecture comes from the real codebase: real paths, real names, `=` for reused parts. Nest
+  clusters (`parent`) only where the code is nested. Never write diagram positions.
 - Short names, complete definitions. Rewording never changes an approved requirement: keep every
   condition, number and exception.
 - Today's code (`before`) is copied from the source file, never written from memory. No source
@@ -82,14 +91,16 @@ errors to you. Without the hook, run `render` yourself.
 | starting, iterating, handling a changed decision | [references/workflow.md](references/workflow.md) |
 | writing or changing `spec.json` | [references/data-model.md](references/data-model.md) |
 | building the product preview or a custom visual | [references/preview.md](references/preview.md) |
-| architecture, modules, implementation skeletons | [references/architecture.md](references/architecture.md) |
+| splitting a feature into capabilities, or deciding not to | [references/capabilities.md](references/capabilities.md) |
+| architecture, components, implementation skeletons | [references/architecture.md](references/architecture.md) |
 | acceptance criteria and scenarios | [references/criteria-and-scenarios.md](references/criteria-and-scenarios.md) |
 | choosing a scenario visualization | [references/visualization.md](references/visualization.md) |
 | wording of any visible text | [references/writing.md](references/writing.md) |
 | publishing, Linear link, handoff, Superpowers | [references/publishing.md](references/publishing.md) |
 
 Complete examples from unrelated domains: `${CLAUDE_SKILL_DIR}/assets/examples/`
-(room booking with preview, webhook retries without UI, price import with a custom visual).
+(room booking with preview and three capabilities, webhook retries without UI, price import with
+a custom visual and no split, shift handover across a frontend and backend monorepo, in Czech).
 Read one before your first spec in a session.
 
 ## Chat replies

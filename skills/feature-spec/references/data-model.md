@@ -22,7 +22,9 @@ reference between items, and coverage. Fix every error; read every warning.
 - Criteria `AC-<n>`, scenarios `S-<n>`, questions `Q-<n>`. Numbers only grow.
 - Question options: a string or `{label, impact?, recommended?, reason?, expected?, visual?}`. At most one option is
   recommended. See criteria-and-scenarios.md, Questions.
-- Modules `M1`, `M2`… Nodes, edges, symbols, clusters: short kebab-case names.
+- Capabilities `C1`, `C2`… Nodes, edges, symbols, clusters: short kebab-case names.
+- `architecture.clusters[].parent`: optional, the containing cluster. Only for a grouping the code
+  has. Positions of the diagram are never part of the spec: the renderer derives them.
 - Ids are references. Change one only together with every reference to it.
 - The short name and the complete definition are separate fields: criteria `name`, `value?`,
   `definition[]`; scenarios `title`, `preconditions[]`, `steps[]`, `actual[]?`, `expected[]`. Rules:
@@ -38,17 +40,23 @@ Symbols: `status` = `proposed` · `modified` · `existing`.
 ## Relationships
 
 ```
-module ──nodes──▶ architecture node ◀──nodes── criterion ◀──criteria── scenario
-   └──criteria──▶ criterion                       question ──affects──▶ any id
+capability ──nodes──▶ architecture node ◀──nodes── criterion ◀──criteria── scenario
+   ├──criteria──▶ criterion                           question ──affects──▶ any id
+   └──uses──▶ capability delivered earlier
 ```
 
-- `modules[].nodes`: nodes the module delivers. Many-to-many: a node can be in several
-  modules; a module spans several nodes and clusters.
-- `modules[].edges`: optional. Edges between two nodes of the module are included anyway.
-- `modules[].criteria`: criteria the module claims.
+- `capabilities` is optional. A feature that is not split has none. Rules and fields:
+  [capabilities.md](capabilities.md).
+- `capabilities[].nodes`: components the capability adds or changes. Many-to-many: a node can be
+  in several capabilities; a capability spans several nodes and clusters.
+- `capabilities[].edges`: optional. Edges between two nodes of the capability are included anyway.
+- `capabilities[].criteria`: the capability's own criteria. One criterion belongs to one capability.
+- `capabilities[].value`: one short sentence, what stays usable if development stops after it.
+  The artifact shows it for the selected capability. No filler. `capabilities[].uses`:
+  capabilities delivered earlier that it builds on. Both optional. A capability has no status.
 - `criteria[].nodes`: where the behaviour lives in the architecture. Set it from the
-  architecture, not from the modules. It makes coverage checkable.
-- A claim counts as **coverage** only when the module also delivers at least one node of the
+  architecture, not from the capabilities. It makes coverage checkable.
+- A claim counts as **coverage** only when the capability also delivers at least one node of the
   criterion. A claim without such a node is a warning and is shown as not covered.
 - Confirmed criterion without coverage → `!` in the artifact. Open criterion, or any item a
   question affects → `?`.
@@ -60,7 +68,7 @@ module ──nodes──▶ architecture node ◀──nodes── criterion ◀
 | Symbol | Meaning |
 |---|---|
 | `?` | not specified: status `open`, `expected: null`, or a question affects the item |
-| `!` | confirmed criterion that no module covers |
+| `!` | confirmed criterion that no capability delivers |
 | `+` `~` `=` | new, modified, reused component |
 
 There are no others. `proposed` shows as "Proposal, not approved" in the opened criterion or
@@ -74,12 +82,13 @@ scenario, so also name your proposals in chat.
 |---|---|
 | `impl.code`, `symbols[].code` | the result after the entire feature, without line markers |
 | `impl.before`, `symbols[].before` | the same part today, copied from the file in `path` |
-| `impl.modules[]` | `{module, code, before?}`: the result of one module, for a node in several modules |
+| `impl.capabilities[]` | `{capability, code, before?}`: the result of one capability, for a node in several capabilities |
 | `symbols[].node` | the node that implements the symbol; used instead of `code` |
 
 The renderer derives the diff and the links. How to write the code: [architecture.md](architecture.md).
 
 Old specs that mark lines with `+ ` and `~ ` still render. Convert them when you next change them.
+Old specs that say `modules` in place of `capabilities` still render too: see [capabilities.md](capabilities.md), Old specs.
 
 ## Minimal valid spec
 

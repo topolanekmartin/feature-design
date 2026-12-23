@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // UserPromptSubmit: add a short hint and a one-line repository profile when the
-// prompt asks for a new capability. Silent otherwise, so the plugin costs no
+// prompt asks for a new feature. Silent otherwise, so the plugin costs no
 // context while inactive. The repository is scanned only after a match.
 import { readStdin } from './read-stdin.mjs';
 import { classifyPrompt, HINT } from '../skills/feature-spec/scripts/lib/intent.mjs';

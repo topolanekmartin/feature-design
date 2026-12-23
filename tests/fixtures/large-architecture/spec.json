@@ -1,0 +1,87 @@
+{
+  "$schema": "https://github.com/feature-design/feature-design/schema/spec.schema.json",
+  "version": 1,
+  "id": "large-architecture",
+  "title": "Partial refunds",
+  "definition": "Support agents refund part of an order. Test fixture for a large architecture: nested clusters, edges between clusters, a cycle and components shared by capabilities.",
+  "illustrative": true,
+  "updated": "2026-12-20",
+  "capabilities": [
+    { "id": "C1", "name": "Refund API", "nodes": ["refund-service", "refund-repo", "orders-service", "refunds-table", "graphql", "audit-log"], "criteria": ["AC-1", "AC-2"] },
+    { "id": "C2", "name": "Agent screen", "nodes": ["refund-dialog", "order-page", "api-client", "graphql", "ui-kit"], "criteria": ["AC-3"] },
+    { "id": "C3", "name": "Payment provider", "nodes": ["payments-service", "provider-client", "refund-service", "webhook-handler", "events-queue"], "criteria": ["AC-1", "AC-4"] }
+  ],
+  "architecture": {
+    "clusters": [
+      { "id": "apps", "name": "Apps", "kind": "frontend", "path": "apps" },
+      { "id": "admin", "name": "Admin app", "kind": "frontend", "path": "apps/admin", "parent": "apps" },
+      { "id": "storefront", "name": "Storefront", "kind": "frontend", "path": "apps/storefront", "parent": "apps" },
+      { "id": "packages", "name": "Shared packages", "kind": "package", "path": "packages" },
+      { "id": "api", "name": "API gateway", "kind": "api", "path": "services/gateway" },
+      { "id": "services", "name": "Services", "kind": "backend", "path": "services" },
+      { "id": "orders", "name": "Orders", "kind": "backend", "path": "services/orders", "parent": "services" },
+      { "id": "orders-domain", "name": "Domain", "kind": "backend", "path": "services/orders/domain", "parent": "orders" },
+      { "id": "orders-data", "name": "Repository", "kind": "data", "path": "services/orders/repository", "parent": "orders" },
+      { "id": "payments", "name": "Payments", "kind": "backend", "path": "services/payments", "parent": "services" },
+      { "id": "infra", "name": "Infrastructure", "kind": "infrastructure", "path": "infra" },
+      { "id": "provider", "name": "Payment provider", "kind": "external" }
+    ],
+    "nodes": [
+      { "id": "order-page", "name": "OrderPage", "cluster": "admin", "change": "modified" },
+      { "id": "refund-dialog", "name": "RefundDialog", "cluster": "admin", "change": "new" },
+      { "id": "order-history", "name": "OrderHistory", "cluster": "storefront", "change": "modified" },
+      { "id": "ui-kit", "name": "Money input", "cluster": "packages", "change": "reused" },
+      { "id": "api-client", "name": "API client", "cluster": "packages", "change": "modified" },
+      { "id": "graphql", "name": "GraphQL schema", "cluster": "api", "change": "modified" },
+      { "id": "auth", "name": "Agent permissions", "cluster": "api", "change": "reused" },
+      { "id": "orders-service", "name": "OrdersService", "cluster": "orders-domain", "change": "modified" },
+      { "id": "refund-service", "name": "RefundService", "cluster": "orders-domain", "change": "new" },
+      { "id": "refund-policy", "name": "Refund policy", "cluster": "orders-domain", "change": "new" },
+      { "id": "refund-repo", "name": "RefundRepository", "cluster": "orders-data", "change": "new" },
+      { "id": "order-repo", "name": "OrderRepository", "cluster": "orders-data", "change": "reused" },
+      { "id": "payments-service", "name": "PaymentsService", "cluster": "payments", "change": "modified" },
+      { "id": "provider-client", "name": "Provider client", "cluster": "payments", "change": "modified" },
+      { "id": "webhook-handler", "name": "Refund webhook handler", "cluster": "payments", "change": "new" },
+      { "id": "refunds-table", "name": "refunds table", "cluster": "infra", "change": "new" },
+      { "id": "orders-table", "name": "orders table", "cluster": "infra", "change": "reused" },
+      { "id": "events-queue", "name": "Events queue", "cluster": "infra", "change": "reused" },
+      { "id": "audit-log", "name": "Audit log", "cluster": "infra", "change": "reused" },
+      { "id": "provider-api", "name": "Refunds API", "cluster": "provider", "change": "reused" }
+    ],
+    "edges": [
+      { "id": "e1", "from": "order-page", "to": "refund-dialog" },
+      { "id": "e2", "from": "refund-dialog", "to": "ui-kit" },
+      { "id": "e3", "from": "refund-dialog", "to": "api-client", "change": "new" },
+      { "id": "e4", "from": "order-history", "to": "api-client" },
+      { "id": "e5", "from": "api-client", "to": "graphql" },
+      { "id": "e6", "from": "graphql", "to": "auth" },
+      { "id": "e7", "from": "graphql", "to": "refund-service", "change": "new" },
+      { "id": "e8", "from": "graphql", "to": "orders-service" },
+      { "id": "e9", "from": "refund-service", "to": "refund-policy", "change": "new" },
+      { "id": "e10", "from": "refund-service", "to": "orders-service" },
+      { "id": "e11", "from": "orders-service", "to": "refund-service", "label": "cancel creates refund" },
+      { "id": "e12", "from": "refund-service", "to": "refund-repo", "change": "new" },
+      { "id": "e13", "from": "orders-service", "to": "order-repo" },
+      { "id": "e14", "from": "refund-repo", "to": "refunds-table", "change": "new" },
+      { "id": "e15", "from": "order-repo", "to": "orders-table" },
+      { "id": "e16", "from": "refund-service", "to": "payments-service", "change": "new" },
+      { "id": "e17", "from": "payments-service", "to": "provider-client" },
+      { "id": "e18", "from": "provider-client", "to": "provider-api" },
+      { "id": "e19", "from": "provider-api", "to": "webhook-handler", "label": "refund settled" },
+      { "id": "e20", "from": "webhook-handler", "to": "events-queue", "change": "new" },
+      { "id": "e21", "from": "events-queue", "to": "refund-service", "label": "status update" },
+      { "id": "e22", "from": "refund-service", "to": "audit-log" }
+    ]
+  },
+  "criteria": [
+    { "id": "AC-1", "name": "Partial refund", "definition": ["An agent refunds part of an order.", "The refund is at most the amount still paid."], "status": "confirmed", "nodes": ["refund-service", "payments-service"] },
+    { "id": "AC-2", "name": "Refund record", "definition": ["Each refund is stored with the agent and the reason."], "status": "confirmed", "nodes": ["refund-repo", "refunds-table"] },
+    { "id": "AC-3", "name": "Refund dialog", "definition": ["The order page opens the refund dialog.", "The dialog shows the amount still paid."], "status": "proposed", "nodes": ["refund-dialog"] },
+    { "id": "AC-4", "name": "Provider confirmation", "definition": ["The refund is settled when the provider confirms it."], "status": "proposed", "nodes": ["webhook-handler"] }
+  ],
+  "scenarios": [
+    { "id": "S-1", "title": "Half refund", "kind": "normal", "status": "confirmed", "criteria": ["AC-1", "AC-2"], "preconditions": ["Order 1042 is paid: 80 €."], "steps": ["Eva refunds 40 €."], "expected": ["40 € goes back to the customer.", "The refund is stored with Eva and the reason."] }
+  ],
+  "questions": [],
+  "discovery": []
+}

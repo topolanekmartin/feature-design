@@ -1,4 +1,4 @@
-# Architecture, modules and implementation
+# Architecture, components and implementation
 
 ## Clusters
 
@@ -8,6 +8,33 @@ names and paths. `kind` is free text: use the word the project uses (`scene`, `a
 `command`, `pipeline`, `crate`). Do not force frontend/backend/data when the project is shaped
 differently.
 Order clusters in the direction data flows (left → right).
+
+### Nested clusters
+
+Set `parent` only when the codebase has that grouping: apps of a monorepo under `apps/`, packages
+of a workspace, the domain and repository layers of one service, scenes inside a scene folder.
+Never add a layer the code does not have, and never a parent with a single child only for looks.
+Keep it to 3 levels or fewer.
+
+```json
+{ "id": "packages", "name": "Packages", "kind": "package", "path": "packages" },
+{ "id": "booking", "name": "Booking", "kind": "package", "path": "packages/booking", "parent": "packages" }
+```
+
+A node belongs to the innermost cluster that contains its file.
+
+### Two views, one architecture
+
+The artifact shows the same clusters, nodes and edges in two views. The reader switches them.
+
+| View | Layout |
+|---|---|
+| Overview (default) | one column for each top-level cluster; a nested cluster is a heading in its column |
+| Advanced | computed from the edges and the cluster tree by ELK when the artifact is generated; nested boxes, right-angled edges |
+
+Never write positions, sizes or a direction into the spec. The renderer derives them. When the
+Advanced layout cannot be computed, `render` gives a warning and the artifact shows the Overview
+only.
 
 ## Nodes
 
@@ -23,16 +50,17 @@ Order clusters in the direction data flows (left → right).
 ## Edges
 
 Direction = call or data flow. `label` only when it adds information (`GET /conflicts`,
-`publish`, `overlapping()`). Topology must not change when modules switch; modules only
-highlight.
+`publish`, `overlapping()`). Topology must not change when the reader selects a capability; a
+capability only highlights.
 
-## Delivery modules
+## Components and capabilities
 
-- A module is a deliverable slice: it can be built, reviewed and released on its own.
-- Modules and nodes are many-to-many. A module is not a cluster and not a component.
-- Name modules by outcome ("Conflict check API"), not by layer ("Backend").
-- 1 module is fine for a small feature. Then omit modules entirely: the module buttons
-  disappear.
+- A node is a component: a technical building block. A capability is a part of the feature that is
+  usable on its own. Never make a capability from a cluster, a layer or one component.
+- Capabilities and nodes are many-to-many. `capabilities[].nodes` lists the components a
+  capability adds or changes.
+- When and how to split a feature: [capabilities.md](capabilities.md). No split → no
+  `capabilities`, and the artifact has no switch.
 
 ## Implementation skeletons
 
@@ -81,23 +109,23 @@ The renderer computes the diff. Never write `+` or `-` into code.
 - After the feature is implemented, the file no longer matches `before`. That is expected.
 - New node → no `before`. There is nothing to compare, so the artifact shows no switch.
 
-### A node in several modules
+### A node in several capabilities
 
-`impl.code` shows the entire feature. When two or more modules change the node, add
-`impl.modules`: the result after that module alone.
+`impl.code` shows the entire feature. When two or more capabilities change the node, add
+`impl.capabilities`: the result after that capability alone.
 
 ```json
 "impl": {
-  "lang": "go", "before": "today", "code": "all modules",
-  "modules": [
-    { "module": "M1", "code": "today + M1" },
-    { "module": "M2", "code": "M1 + M2", "before": "after M1" }
+  "lang": "go", "before": "today", "code": "all capabilities",
+  "capabilities": [
+    { "capability": "C1", "code": "today + C1" },
+    { "capability": "C2", "code": "C1 + C2", "before": "after C1" }
   ]
 }
 ```
 
-Set `before` of a module only when it builds on another module. Copy it exactly from the `code` of
-that module; then the comparison counts as verified when that module is. See
+Set `before` of a capability only when it builds on another capability (`uses`). Copy it exactly
+from the `code` of that capability; then the comparison counts as verified when that one is. See
 `../assets/examples/webhook-retries/spec.json`, node `dispatcher`.
 
 Unresolved decisions that affect the code: a question in `nodes[].questions` or

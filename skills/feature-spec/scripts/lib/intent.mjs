@@ -1,5 +1,5 @@
 // Cheap, deterministic intent detection for the UserPromptSubmit hook.
-// It looks for the intent (design or add a capability), never for domain words,
+// It looks for the intent (design or add a feature), never for domain words,
 // so it works the same in a web app, a game or a CLI. It only adds a short
 // hint that the agent may ignore; the skill description stays the primary
 // activation mechanism.
@@ -64,6 +64,6 @@ export function classifyPrompt(prompt) {
 }
 
 export const HINT =
-  'feature-design: this prompt may ask for a new capability or a feature specification. ' +
+  'feature-design: this prompt may ask for a new feature or a feature specification. ' +
   'If it is, use the skill feature-design:feature-spec to keep the spec as one structured source and an interactive artifact. ' +
   'If superpowers:brainstorming runs, it leads the conversation; feature-spec holds the result. Ignore this hint for small edits, bug fixes, refactoring or questions.';

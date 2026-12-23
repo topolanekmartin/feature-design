@@ -34,12 +34,12 @@ tracker. Write to a tracker only when the user asks.
 ## Handoff to implementation
 
 ```bash
-node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" handoff docs/specs/<id> --module M1 --out docs/specs/<id>/handoff-M1.md
+node "${CLAUDE_SKILL_DIR}/scripts/hfa.mjs" handoff docs/specs/<id> --capability C1 --out docs/specs/<id>/handoff-C1.md
 ```
 
-The handoff lists for one module (or all): architecture changes with paths and contracts,
+The handoff lists for one capability (or the entire feature): its value, the capabilities it builds on, architecture changes with paths and contracts,
 code skeletons, symbols to add, criteria with their scenarios, and the open questions that
-block the scope. Open questions that block the module → resolve them with the user first, or
+block the scope. Open questions that block the capability → resolve them with the user first, or
 state that the implementer must not decide them.
 
 With Superpowers installed: hand the file to `superpowers:writing-plans`. This skill does not

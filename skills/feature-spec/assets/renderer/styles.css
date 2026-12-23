@@ -53,16 +53,21 @@ section { margin-top: var(--s6); }
 
 /* Global context */
 .context { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin-top: var(--s6); padding: var(--s3) 0; background: var(--bg); border-block: 1px solid var(--line); }
-.modules { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.capabilities { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.cap-value { flex: 0 0 100%; margin: 0; padding: 0 var(--s3); }
 .context label { display: flex; align-items: center; gap: var(--s2); min-height: 40px; cursor: pointer; margin-left: auto; }
 .context input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 
 /* Architecture: one panel with the diagram and the detail of the selected node */
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s2) var(--s4); margin-bottom: var(--s4); }
+.sec-head h2 { margin-bottom: 0; }
 .panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: clip; }
 .diagram { padding: var(--s4); overflow-x: auto; }
 #arch { display: block; margin: 0 auto; }
 #arch text { font: 13px var(--font); fill: var(--text); }
 #arch .cluster { fill: var(--bg); }
+#arch .cluster.inner { fill: var(--panel); stroke: var(--line); }
+#arch .cluster-name.sub { font-size: 12px; }
 #arch .cluster-name { fill: var(--muted); }
 #arch .edge { fill: none; stroke: var(--muted); stroke-width: 1.25; }
 #arch .edge.on { stroke: var(--accent); stroke-width: 2; }
@@ -219,6 +224,8 @@ svg.vsvg .lbl { font-size: 12px; fill: var(--muted); paint-order: stroke; stroke
   .wrap { padding: var(--s5) var(--s4); }
   .detail { padding: var(--s4); }
   .context label { margin-left: 0; }
+  /* The bar is sticky and already tall on a phone: the value stays in the button tooltip only. */
+  .cap-value { display: none; }
   .sc-layout { grid-template-columns: minmax(0, 1fr); }
   .sc-list { border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 var(--s4); }
   .facts { grid-template-columns: minmax(0, 1fr); gap: var(--s1); }

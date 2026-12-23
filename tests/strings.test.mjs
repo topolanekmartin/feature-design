@@ -14,7 +14,7 @@ const withLang = (lang, strings) => tempExample('webhook-retries', (s) => { s.la
   if (strings) writeFileSync(join(dir, UI_FILE), JSON.stringify(strings));
   return dir;
 })();
-const german = () => ({ ...structuredClone(EN), arch_h: 'Architektur', ac_h: 'Akzeptanzkriterien', change: { ...EN.change, new: 'neu' }, other_module: 'Dieses Modul ändert es nicht. Geliefert von: {modules}.' });
+const german = () => ({ ...structuredClone(EN), arch_h: 'Architektur', ac_h: 'Akzeptanzkriterien', change: { ...EN.change, new: 'neu' }, other_capability: 'Diese Funktion ändert es nicht. Geliefert von: {capabilities}.' });
 const data = (html) => JSON.parse(html.match(/id="hfa-data">([\s\S]*?)<\/script>/)[1]);
 
 test('built-in languages, also with a region', () => {
@@ -46,15 +46,15 @@ test('without ui-strings.json the interface is English, with a warning', () => {
 test('missing keys, lost placeholders and unknown keys fall back to English with warnings', () => {
   const s = german();
   delete s.ac_h;
-  s.other_module = 'Geliefert von Modulen.';
+  s.other_capability = 'Geliefert von Funktionen.';
   s.extra = 'x';
   const { t, warnings } = loadUiStrings('de', withLang('de', s));
   assert.equal(t.ac_h, EN.ac_h);
-  assert.equal(t.other_module, EN.other_module);
+  assert.equal(t.other_capability, EN.other_capability);
   assert.equal(t.arch_h, 'Architektur');
   const all = warnings.join('\n');
   assert.match(all, /"ac_h" is missing/);
-  assert.match(all, /"other_module" must keep the placeholders \{modules\}/);
+  assert.match(all, /"other_capability" must keep the placeholders \{capabilities\}/);
   assert.match(all, /unknown key "extra"/);
 });
 

@@ -96,7 +96,7 @@ test('examples follow the writing rules', () => {
 });
 
 test('the handoff has the name, the value and the complete definition', () => {
-  const md = buildHandoff(loadExample('webhook-retries'), { moduleId: 'M1' });
+  const md = buildHandoff(loadExample('webhook-retries'), { capabilityId: 'C1' });
   assert.match(md, /\*\*AC-1\*\* Retry schedule — 6 retries\n  - A failed delivery is retried 6 times\.\n  - The delays are 1 m, 5 m/);
   assert.match(md, /- Actual behavior\n\s+- The dispatcher makes 1 attempt\./);
 });

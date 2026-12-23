@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSpec } from './validate.mjs';
+import { advancedLayout } from './layout.mjs';
 import { loadUiStrings } from './strings.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -53,10 +54,16 @@ function fragmentFiles(spec) {
  * Render a spec directory. Returns {html, errors, warnings}. html is null when
  * there are errors.
  */
-export function renderSpec(dirOrFile) {
+/** opts.layout: false skips the Advanced layout; an object is passed to advancedLayout. */
+export function renderSpec(dirOrFile, opts = {}) {
   const { spec: input, dir } = loadSpec(dirOrFile);
   const { errors, warnings, derived, spec } = validateSpec(input, { dir });
   if (errors.length) return { html: null, errors, warnings };
+
+  // Positions for the Advanced view. They are derived data: the spec never holds them.
+  const advanced = opts.layout === false ? { layout: null, warning: null } : advancedLayout(spec.architecture, opts.layout);
+  if (advanced.warning) warnings.push(advanced.warning);
+  derived.layout = advanced.layout;
 
   const fragments = {};
   const fragmentJs = [];

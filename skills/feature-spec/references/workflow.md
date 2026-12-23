@@ -30,6 +30,10 @@
 6. **First artifact.** Create the spec with `init`, fill what you know, render. A useful first
    artifact has: title, definition, preview or architecture, 3–6 criteria, 2–4 scenarios,
    the open questions. It may be partial.
+7. **Capabilities.** When the intent and the first criteria are known, look for parts that are
+   usable on their own. Tell the user the split you see and the value of each part. Write
+   `capabilities` only after the user approves. No useful split → leave the feature whole and write no reason
+   into the spec. Rules: [capabilities.md](capabilities.md).
 
 ## Iterate
 
@@ -47,7 +51,7 @@
 When a confirmed decision changes:
 
 1. Find affected items: criteria and scenarios that mention it, nodes and symbols that
-   implement it, modules that cover it, the preview.
+   implement it, capabilities that deliver it, the preview.
 2. Update what follows directly from the new decision.
 3. Items where the impact is unclear → add a question with `affects`, do not guess.
 4. Tell the user which items changed and which now wait for a decision.
@@ -57,8 +61,8 @@ When a confirmed decision changes:
 - In scope: what the user asked for and confirmed.
 - A useful addition you see → add it as `proposed`, mention it in one line. It is not in scope
   until the user confirms.
-- A feature that grows past ~8 criteria per module or ~14 architecture nodes → propose a
-  split into modules or into two specs.
+- A feature that grows past ~14 architecture nodes or ~12 criteria → look again for capabilities
+  that are usable on their own, or propose two specs. Size alone is never a reason for a split.
 
 ## Superpowers
 

@@ -111,37 +111,37 @@ test('"before" is verified against the repository', () => {
   assert.equal(idea.text, '');
 });
 
-test('a module that builds on another module inherits its verification', () => {
+test('a capability that builds on another capability inherits its verification', () => {
   const root = mkdtempSync(join(tmpdir(), 'hfa-src-'));
   mkdirSync(join(root, '.git'));
   writeFileSync(join(root, 'a.ts'), 'one();\ntwo();\n');
-  const run = (m1Before, m2Before) => buildViews(specWith([node('a', { path: 'a.ts', impl: { code: 'one();\nx();\ny();\ntwo();', before: m1Before, modules: [
-    { module: 'M2', code: 'one();\nx();\ny();\ntwo();', before: m2Before },
-    { module: 'M1', code: 'one();\nx();\ntwo();' },
+  const run = (c1Before, c2Before) => buildViews(specWith([node('a', { path: 'a.ts', impl: { code: 'one();\nx();\ny();\ntwo();', before: c1Before, capabilities: [
+    { capability: 'C2', code: 'one();\nx();\ny();\ntwo();', before: c2Before },
+    { capability: 'C1', code: 'one();\nx();\ntwo();' },
   ] } })]), { root });
   const good = run('one();\ntwo();', 'one();\nx();\ntwo();');
-  assert.equal(good.views['n:a'].M2.verified, true);
+  assert.equal(good.views['n:a'].C2.verified, true);
   assert.deepEqual(good.warnings, []);
-  assert.equal(run('zero();', 'one();\nx();\ntwo();').views['n:a'].M2.verified, undefined);
-  assert.equal(run('one();\ntwo();', 'invented();').views['n:a'].M2.verified, undefined);
+  assert.equal(run('zero();', 'one();\nx();\ntwo();').views['n:a'].C2.verified, undefined);
+  assert.equal(run('one();\ntwo();', 'invented();').views['n:a'].C2.verified, undefined);
 });
 
-test('a module shows its own changes; the entire feature shows all', () => {
+test('a capability shows its own changes; the entire feature shows all', () => {
   const { views } = validateSpec(loadExample('webhook-retries')).derived;
   const added = (ctx) => views['n:dispatcher'][ctx].diff.filter((r) => r.k === 'add').map((r) => r.s.map((s) => s.t).join('')).join('\n');
-  assert.ok(added('M1').includes('nextAttempt') && !added('M1').includes('health'));
-  assert.ok(added('M2').includes('health') && !added('M2').includes('nextAttempt'));
+  assert.ok(added('C1').includes('nextAttempt') && !added('C1').includes('health'));
+  assert.ok(added('C2').includes('health') && !added('C2').includes('nextAttempt'));
   assert.ok(added('all').includes('health') && added('all').includes('nextAttempt'));
   assert.equal(views['n:endpoint-health'].all.diff, undefined, 'a new component has nothing to compare');
 });
 
-test('impl.modules must name a module that delivers the node', () => {
+test('impl.capabilities must name a capability that delivers the node', () => {
   const s = loadExample('webhook-retries');
-  s.architecture.nodes.find((n) => n.id === 'dispatcher').impl.modules.push({ module: 'M9', code: 'x' });
-  s.architecture.nodes.find((n) => n.id === 'endpoint-health').impl.modules = [{ module: 'M1', code: 'x' }];
+  s.architecture.nodes.find((n) => n.id === 'dispatcher').impl.capabilities.push({ capability: 'C9', code: 'x' });
+  s.architecture.nodes.find((n) => n.id === 'endpoint-health').impl.capabilities = [{ capability: 'C1', code: 'x' }];
   const { errors } = validateSpec(s);
-  assert.ok(errors.some((e) => e.includes('unknown module "M9"')));
-  assert.ok(errors.some((e) => e.includes('module M1 does not list this node')));
+  assert.ok(errors.some((e) => e.includes('unknown capability "C9"')));
+  assert.ok(errors.some((e) => e.includes('capability C1 does not list this node')));
 });
 
 test('weak implementation proposals are reported', () => {
@@ -157,8 +157,8 @@ test('weak implementation proposals are reported', () => {
   assert.ok(!warnings.some((w) => w.startsWith('node old')));
 });
 
-test('the handoff of a module contains the changes of that module only', () => {
-  const md = buildHandoff(loadExample('webhook-retries'), { moduleId: 'M1' });
+test('the handoff of a capability contains the changes of that capability only', () => {
+  const md = buildHandoff(loadExample('webhook-retries'), { capabilityId: 'C1' });
   const block = md.slice(md.indexOf('#### Dispatcher'), md.indexOf('#### delivery_attempts'));
   assert.match(block, /```diff/);
   assert.match(block, /^\+\tatt := NewAttempt/m);

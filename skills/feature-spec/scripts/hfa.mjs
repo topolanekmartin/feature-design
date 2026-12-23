@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Feature Design CLI. No dependencies; needs Node.js 18+.
+// Feature Design CLI. No npm dependencies; needs Node.js 18+. Uses the vendored elkjs (vendor/elkjs).
 //
 //   node hfa.mjs context [dir] [--json]
 //   node hfa.mjs init <dir> --id <slug> --title "<title>" --definition "<text>"
 //   node hfa.mjs validate <dir|spec.json>
 //   node hfa.mjs render <dir|spec.json> [--out <file>]
-//   node hfa.mjs handoff <dir|spec.json> [--module <id>] [--out <file>]
+//   node hfa.mjs handoff <dir|spec.json> [--capability <id>] [--out <file>]   (--module <id> still works)
 //   node hfa.mjs strings <dir>      interface text to translate for a language without built-in text
 //
 // Exit codes: 0 ok, 1 spec errors, 2 usage error.
@@ -65,7 +65,6 @@ try {
       ...(typeof flags.lang === 'string' && { lang: flags.lang }),
       definition: typeof flags.definition === 'string' ? flags.definition : 'Not defined yet.',
       updated: new Date().toLocaleDateString('sv-SE'),
-      modules: [],
       architecture: { clusters: [], nodes: [], edges: [] },
       symbols: [],
       criteria: [],
@@ -94,7 +93,8 @@ try {
     console.log(`rendered ${relative(process.cwd(), r.file) || r.file}`);
   } else if (cmd === 'handoff') {
     const { spec, file, dir } = loadSpec(target);
-    const md = buildHandoff(spec, { moduleId: typeof flags.module === 'string' ? flags.module : undefined, dir, specPath: relative(process.cwd(), file).replace(/\\/g, '/') });
+    const only = flags.capability ?? flags.module; // --module: the old name of the option
+    const md = buildHandoff(spec, { capabilityId: typeof only === 'string' ? only : undefined, dir, specPath: relative(process.cwd(), file).replace(/\\/g, '/') });
     if (typeof flags.out === 'string') { writeFileSync(flags.out, md); console.log(`wrote ${flags.out}`); }
     else process.stdout.write(md);
   } else {

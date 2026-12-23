@@ -34,21 +34,15 @@
         "basis": { "type": "string", "description": "What the preview imitates, e.g. 'src/ui/Calendar.tsx + tokens.css'." }
       }
     },
+    "capabilities": {
+      "type": "array",
+      "description": "Optional. Parts of the feature that are delivered and usable on their own. Omit it when the feature stays whole. Write a capability only after the user approves the split.",
+      "items": { "$ref": "#/$defs/capability" }
+    },
     "modules": {
       "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "name", "nodes", "criteria"],
-        "additionalProperties": false,
-        "properties": {
-          "id": { "$ref": "#/$defs/id" },
-          "name": { "type": "string", "maxLength": 40 },
-          "summary": { "type": "string" },
-          "nodes": { "type": "array", "items": { "$ref": "#/$defs/id" } },
-          "edges": { "type": "array", "items": { "$ref": "#/$defs/id" } },
-          "criteria": { "type": "array", "items": { "$ref": "#/$defs/id" } }
-        }
-      }
+      "description": "Old name of capabilities. Still read; use capabilities.",
+      "items": { "$ref": "#/$defs/capability" }
     },
     "architecture": {
       "type": "object",
@@ -65,7 +59,8 @@
               "id": { "$ref": "#/$defs/id" },
               "name": { "type": "string", "maxLength": 40 },
               "kind": { "type": "string", "minLength": 1, "maxLength": 24, "description": "Free text in the project's own terms: frontend, backend, scene, command, pipeline. The interface translates frontend, backend, api, data, infrastructure, package, external and other." },
-              "path": { "type": "string" }
+              "path": { "type": "string" },
+              "parent": { "$ref": "#/$defs/id", "description": "Optional. The cluster that contains this one, when the codebase has that grouping (an app inside a monorepo, packages of a workspace). Never a layer that the code does not have." }
             }
           }
         },
@@ -90,9 +85,23 @@
                   "lang": { "type": "string" },
                   "code": { "type": "string", "description": "The resulting skeleton after the whole feature: data source, processing, decisions, output. No line markers." },
                   "before": { "type": "string", "description": "The same part of the code as it is today, copied from the source file in path. The renderer computes the changes. Omit for a new component." },
+                  "capabilities": {
+                    "type": "array",
+                    "description": "Only for a component that several capabilities change: the result after one capability alone.",
+                    "items": {
+                      "type": "object",
+                      "required": ["capability", "code"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "capability": { "$ref": "#/$defs/id" },
+                        "code": { "type": "string" },
+                        "before": { "type": "string", "description": "Only when this capability builds on another one. Default: impl.before." }
+                      }
+                    }
+                  },
                   "modules": {
                     "type": "array",
-                    "description": "Only for a component that several modules change: the result after one module alone.",
+                    "description": "Old name of impl.capabilities. Still read.",
                     "items": {
                       "type": "object",
                       "required": ["module", "code"],
@@ -100,7 +109,7 @@
                       "properties": {
                         "module": { "$ref": "#/$defs/id" },
                         "code": { "type": "string" },
-                        "before": { "type": "string", "description": "Only when this module builds on another one. Default: impl.before." }
+                        "before": { "type": "string" }
                       }
                     }
                   }
@@ -164,7 +173,7 @@
           "text": { "type": "string", "minLength": 1, "description": "Old format. Use name and definition." },
           "status": { "$ref": "#/$defs/status" },
           "source": { "type": "string", "description": "Where the criterion comes from: user, product intent, constraint, regulation." },
-          "nodes": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Architecture nodes where the behaviour lives. Set from the architecture, not from modules." }
+          "nodes": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Architecture nodes where the behaviour lives. Set from the architecture, not from capabilities." }
         }
       }
     },
@@ -247,7 +256,8 @@
         "properties": {
           "name": { "type": "string" },
           "mechanism": { "type": "string" },
-          "modules": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+          "capabilities": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Capabilities this source inspired." },
+          "modules": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Old name of capabilities. Still read." },
           "url": { "type": "string", "pattern": "^https?://" },
           "screenshot": { "type": "string", "pattern": "\\.(png|jpe?g|webp|gif)$" }
         }
@@ -255,6 +265,21 @@
     }
   },
   "$defs": {
+    "capability": {
+      "type": "object",
+      "required": ["id", "name", "nodes", "criteria"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "Recommended: C1, C2." },
+        "name": { "type": "string", "maxLength": 40, "description": "The outcome a user or a system gets. Not a layer, a component or a step." },
+        "summary": { "type": "string" },
+        "value": { "type": "string", "minLength": 1, "description": "Optional. One short sentence, up to 10 words: what stays usable if development stops after this capability. The artifact shows it when the capability is selected. No filler." },
+        "uses": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Optional. Capabilities delivered earlier that this one builds on." },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "edges": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "criteria": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "The capability's own acceptance criteria. One criterion belongs to one capability." }
+      }
+    },
     "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
     "status": { "enum": ["confirmed", "proposed", "open"] },
     "change": { "enum": ["new", "modified", "reused"] },

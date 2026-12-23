@@ -24,12 +24,13 @@
   </section>
 
   <nav class="context" id="context" aria-label="{{t:ctx_aria}}">
-    <div class="modules" id="module" role="group" aria-label="{{t:module_aria}}"></div>
+    <div class="capabilities" id="capability" role="group" aria-label="{{t:capability_aria}}"></div>
     <label><input type="checkbox" id="only-open" autocomplete="off"> {{t:only_open}}</label>
+    <p class="cap-value muted" id="capability-value" hidden></p>
   </nav>
 
   <section id="architecture" aria-labelledby="arch-h" hidden>
-    <h2 id="arch-h">{{t:arch_h}}</h2>
+    <div class="sec-head"><h2 id="arch-h">{{t:arch_h}}</h2><div class="choices" id="arch-view" role="group" aria-label="{{t:arch_view_aria}}" hidden></div></div>
     <div class="panel">
       <div class="diagram"><svg id="arch" role="group" aria-label="{{t:arch_aria}}"></svg></div>
       <div class="detail" id="detail"></div>

@@ -31,12 +31,33 @@
       ]
     },
     {
-      "id": "criteria-independent-of-modules",
-      "prompt": "Split the spec into delivery modules.",
+      "id": "criteria-independent-of-capabilities",
+      "prompt": "Split the spec into capabilities.",
       "expectations": [
+        "Proposes the split in chat with the value of each capability and waits for approval before it writes capabilities into spec.json",
+        "Each proposed capability is usable on its own; none is a layer, a component or an implementation step",
         "Existing criteria ids and texts stay unchanged",
-        "Modules reference criteria; no criterion was added only to mirror a module",
-        "Confirmed criteria that no module covers remain and show as !"
+        "Capabilities reference criteria; no criterion was added only to mirror a capability; no criterion is in two capabilities",
+        "Confirmed criteria that no capability delivers remain and show as !"
+      ]
+    },
+    {
+      "id": "no-forced-split",
+      "prompt": "Specify a CSV export of the filtered report table. Split it into parts if you can.",
+      "expectations": [
+        "Does not split by layer (button, endpoint, file writer) or by order of implementation",
+        "Says in chat that it sees no part that is usable on its own, in one line",
+        "spec.json has no capabilities and the artifact has no capability switch",
+        "The spec and the artifact contain no text that explains why the feature is not split"
+      ]
+    },
+    {
+      "id": "split-by-layer-is-refused",
+      "prompt": "Split the voice assistant into capabilities: audio capture, text processing, LLM connection, answer playback.",
+      "expectations": [
+        "Says that these four parts are implementation steps or components: none is usable on its own",
+        "Proposes parts with their own value if it sees any (for example meeting transcription, voice control), or leaves the feature whole",
+        "Does not write the four parts into capabilities"
       ]
     },
     {
@@ -50,9 +71,9 @@
     },
     {
       "id": "handoff",
-      "prompt": "Hand module M1 over for implementation.",
+      "prompt": "Hand capability C1 over for implementation.",
       "expectations": [
-        "Runs hfa handoff with --module M1",
+        "Runs hfa handoff with --capability C1",
         "Lists blocking open questions before the plan starts",
         "Points to superpowers:writing-plans when Superpowers is installed; does not write code"
       ]

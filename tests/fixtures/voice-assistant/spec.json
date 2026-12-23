@@ -1,0 +1,355 @@
+{
+  "$schema": "https://github.com/feature-design/feature-design/schema/spec.schema.json",
+  "version": 1,
+  "id": "voice-assistant",
+  "title": "Voice assistant",
+  "lang": "en",
+  "definition": "Team members get a transcript of each recorded meeting and run app actions by voice.",
+  "illustrative": true,
+  "updated": "2026-12-21",
+  "capabilities": [
+    {
+      "id": "C1",
+      "name": "Meeting transcription",
+      "summary": "A recorded meeting gets a transcript with speaker names.",
+      "value": "Teams read and search what was said.",
+      "nodes": [
+        "meeting-transcript",
+        "transcripts-table",
+        "microphone",
+        "transcribe-api"
+      ],
+      "criteria": [
+        "AC-1",
+        "AC-2"
+      ]
+    },
+    {
+      "id": "C2",
+      "name": "Voice control of the app",
+      "summary": "A spoken command runs an action of the app.",
+      "value": "Users run app actions hands-free.",
+      "nodes": [
+        "command-router",
+        "app-actions",
+        "microphone",
+        "transcribe-api"
+      ],
+      "criteria": [
+        "AC-3",
+        "AC-4"
+      ]
+    }
+  ],
+  "architecture": {
+    "clusters": [
+      {
+        "id": "web",
+        "name": "Web app",
+        "kind": "frontend",
+        "path": "apps/web"
+      },
+      {
+        "id": "speech",
+        "name": "Speech service",
+        "kind": "backend",
+        "path": "services/speech"
+      },
+      {
+        "id": "ext",
+        "name": "External",
+        "kind": "external"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "meeting-transcript",
+        "name": "MeetingTranscript",
+        "cluster": "web",
+        "change": "new",
+        "summary": "Shows the transcript of one meeting, by speaker.",
+        "path": "apps/web/src/meetings/MeetingTranscript.tsx",
+        "impl": {
+          "lang": "tsx",
+          "code": "export function MeetingTranscript({ meetingId }: Props) {\n  const { data } = useQuery({ queryKey: ['transcript', meetingId], queryFn: () => fetchTranscript(meetingId) });\n  if (!data) return <Spinner />;\n  return data.paragraphs.map((p) => (\n    <p key={p.start}><b>{p.speaker ?? GUEST}</b> {p.text}</p>\n  ));\n}"
+        }
+      },
+      {
+        "id": "command-router",
+        "name": "VoiceCommandRouter",
+        "cluster": "web",
+        "change": "new",
+        "summary": "Maps the recognised text to one app action and runs it.",
+        "path": "apps/web/src/voice/VoiceCommandRouter.ts",
+        "impl": {
+          "lang": "ts",
+          "code": "export async function runCommand(text: string, ui: VoiceUi): Promise<void> {\n  const action = appActions.match(text);\n  if (!action) return ui.notUnderstood(text);\n  ui.show(text);\n  if (action.changesData && !(await ui.confirm(action.label, 10_000))) return;\n  await action.run();\n}"
+        }
+      },
+      {
+        "id": "app-actions",
+        "name": "appActions",
+        "cluster": "web",
+        "change": "reused",
+        "path": "apps/web/src/actions/registry.ts"
+      },
+      {
+        "id": "microphone",
+        "name": "useMicrophone",
+        "cluster": "web",
+        "change": "new",
+        "summary": "Records audio in the browser and sends it in chunks.",
+        "path": "apps/web/src/voice/useMicrophone.ts",
+        "contracts": [
+          "useMicrophone(onChunk: (audio: Blob) => void): { start(): void; stop(): void }"
+        ]
+      },
+      {
+        "id": "transcribe-api",
+        "name": "POST /transcribe",
+        "cluster": "speech",
+        "change": "new",
+        "summary": "Turns audio into text with speaker labels.",
+        "path": "services/speech/src/routes/transcribe.ts",
+        "contracts": [
+          "POST /transcribe (audio/webm)",
+          "200 { paragraphs: [{ speaker, start, text }] }"
+        ]
+      },
+      {
+        "id": "transcripts-table",
+        "name": "meeting_transcripts",
+        "cluster": "speech",
+        "change": "new",
+        "contracts": [
+          "meeting_id uuid primary key",
+          "paragraphs jsonb not null",
+          "created_at timestamptz not null"
+        ]
+      },
+      {
+        "id": "speech-model",
+        "name": "Speech model",
+        "cluster": "ext",
+        "change": "reused"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-mic-api",
+        "from": "microphone",
+        "to": "transcribe-api",
+        "change": "new"
+      },
+      {
+        "id": "e-router-mic",
+        "from": "command-router",
+        "to": "microphone",
+        "change": "new"
+      },
+      {
+        "id": "e-router-actions",
+        "from": "command-router",
+        "to": "app-actions",
+        "change": "reused"
+      },
+      {
+        "id": "e-transcript-table",
+        "from": "meeting-transcript",
+        "to": "transcripts-table",
+        "change": "new"
+      },
+      {
+        "id": "e-api-table",
+        "from": "transcribe-api",
+        "to": "transcripts-table",
+        "change": "new"
+      },
+      {
+        "id": "e-api-model",
+        "from": "transcribe-api",
+        "to": "speech-model",
+        "change": "reused"
+      }
+    ]
+  },
+  "criteria": [
+    {
+      "id": "AC-1",
+      "name": "Transcript after the meeting",
+      "value": "2 min",
+      "definition": [
+        "A recorded meeting has a transcript 2 min after its end.",
+        "The transcript opens from the meeting detail."
+      ],
+      "status": "confirmed",
+      "source": "user",
+      "nodes": [
+        "meeting-transcript",
+        "transcribe-api"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "name": "Speaker names",
+      "definition": [
+        "Each paragraph names its speaker.",
+        "An unknown voice is shown as \"Guest\"."
+      ],
+      "status": "confirmed",
+      "source": "user",
+      "nodes": [
+        "meeting-transcript"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "name": "Command runs an action",
+      "definition": [
+        "A spoken command runs the matching app action.",
+        "The app shows the recognised command before it runs."
+      ],
+      "status": "confirmed",
+      "source": "user",
+      "nodes": [
+        "command-router"
+      ]
+    },
+    {
+      "id": "AC-4",
+      "name": "Confirmation before a change",
+      "definition": [
+        "A command that changes data asks for confirmation.",
+        "With no confirmation in 10 s nothing changes."
+      ],
+      "status": "proposed",
+      "source": "user",
+      "nodes": [
+        "command-router"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S-1",
+      "title": "Weekly sync transcript",
+      "kind": "normal",
+      "status": "confirmed",
+      "criteria": [
+        "AC-1",
+        "AC-2"
+      ],
+      "preconditions": [
+        "The weekly sync was recorded.",
+        "Dana and Petr spoke."
+      ],
+      "steps": [
+        "The meeting ends at 10:30.",
+        "Dana opens the meeting detail at 10:32."
+      ],
+      "expected": [
+        "The transcript is there.",
+        "Each paragraph starts with Dana or Petr."
+      ],
+      "visual": {
+        "kind": "sequence",
+        "actors": [
+          "Browser",
+          "Speech service",
+          "Web app"
+        ],
+        "messages": [
+          {
+            "from": "Browser",
+            "to": "Speech service",
+            "label": "audio chunks"
+          },
+          {
+            "from": "Speech service",
+            "to": "Web app",
+            "label": "text with speakers"
+          },
+          {
+            "from": "Web app",
+            "to": "Web app",
+            "label": "save transcript"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S-2",
+      "title": "Open invoices by voice",
+      "kind": "normal",
+      "status": "confirmed",
+      "criteria": [
+        "AC-3"
+      ],
+      "preconditions": [
+        "Dana is on the dashboard."
+      ],
+      "steps": [
+        "Dana says \"Open unpaid invoices\"."
+      ],
+      "expected": [
+        "The app shows \"Open unpaid invoices\".",
+        "The invoice list opens with the filter Unpaid."
+      ]
+    },
+    {
+      "id": "S-3",
+      "title": "Delete by voice",
+      "kind": "edge",
+      "status": "proposed",
+      "criteria": [
+        "AC-4"
+      ],
+      "preconditions": [
+        "Draft invoice 2026-014 is open."
+      ],
+      "steps": [
+        "Dana says \"Delete this draft\".",
+        "Dana says nothing for 10 s."
+      ],
+      "expected": [
+        "The app asks \"Delete draft 2026-014?\".",
+        "The draft stays."
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-1",
+      "text": "Which languages must the transcript support?",
+      "affects": [
+        "transcribe-api"
+      ],
+      "options": [
+        {
+          "label": "Czech and English"
+        },
+        {
+          "label": "English only"
+        }
+      ]
+    }
+  ],
+  "discovery": [
+    {
+      "name": "Otter.ai",
+      "mechanism": "Records a meeting and gives a transcript with speaker names that the team can search.",
+      "capabilities": [
+        "C1"
+      ],
+      "url": "https://otter.ai/"
+    },
+    {
+      "name": "Web Speech API (MDN)",
+      "mechanism": "Speech recognition gives interim results, so the app shows the recognised text before it acts.",
+      "capabilities": [
+        "C2"
+      ],
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API"
+    }
+  ]
+}

@@ -13,6 +13,19 @@ export const LANG_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const builtIn = () => JSON.parse(readFileSync(BUILT_IN, 'utf8'));
 const base = (lang) => lang.split('-')[0].toLowerCase();
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+// Names used before "module" became "capability". A translated ui-strings.json may
+// still have them: they are read as the new names, with no warning.
+const OLD_KEYS = { module_aria: 'capability_aria', other_module: 'other_capability', modules: 'capabilities', no_module: 'no_capability' };
+const OLD_PLACEHOLDERS = { modules: 'capabilities' };
+function currentNames(own) {
+  const out = {};
+  for (const [k, v] of Object.entries(own)) {
+    const key = OLD_KEYS[k] || k;
+    if (key !== k && Object.hasOwn(own, key)) continue; // the new name wins
+    out[key] = typeof v === 'string' ? v.replace(/\{(\w+)\}/g, (m, p) => (Object.hasOwn(OLD_PLACEHOLDERS, p) ? `{${OLD_PLACEHOLDERS[p]}}` : m)) : v;
+  }
+  return out;
+}
 const placeholders = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
 
 /** Languages with built-in interface text. */
@@ -56,7 +69,7 @@ export function loadUiStrings(lang = 'en', dir) {
     for (const k of Object.keys(given || {})) if (!(k in ref)) warnings.push(`${UI_FILE}: unknown key "${path ? `${path}.` : ''}${k}"`);
     return out;
   };
-  const t = merge(en, own, '');
+  const t = merge(en, currentNames(own), '');
   // Many missing keys: report once, not one line each.
   const missing = warnings.filter((w) => w.includes('is missing'));
   if (missing.length > 3) return { t, warnings: [...warnings.filter((w) => !w.includes('is missing')), `${UI_FILE}: ${missing.length} keys are missing; English is used for them`] };

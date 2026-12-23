@@ -1,5 +1,21 @@
 # Third-party notices
 
+The code of this plugin is under the MIT license (`LICENSE`). The files below are not: they keep
+their own licenses.
+
+## elkjs 0.12.2
+
+- Files: `skills/feature-spec/vendor/elkjs/elk.bundled.js` (unmodified)
+- Copyright: Kiel University and others, contributors of the Eclipse Layout Kernel and elkjs
+- License: Eclipse Public License 2.0, `skills/feature-spec/vendor/elkjs/LICENSE.md`
+- Source code: see `skills/feature-spec/vendor/elkjs/README.md`
+- Use: computes the "Advanced" architecture layout when an artifact is generated. Generated
+  artifacts contain positions only, not elkjs code.
+- Compiled into the same file: parts of Guava 31.1 (Copyright The Guava Authors,
+  https://github.com/google/guava) and GWT 2.13.0 (Copyright Google Inc. and the GWT authors,
+  https://github.com/gwtproject/gwt), under the Apache License 2.0,
+  `skills/feature-spec/vendor/elkjs/LICENSE-APACHE-2.0.txt`
+
 ## Lucide icons
 
 The renderer draws two status icons with the shapes of Lucide `circle-help` and `circle-alert`

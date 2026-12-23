@@ -23,7 +23,7 @@ test('schema subset: type, enum, pattern, required, additionalProperties', () =>
 
 test('unknown references are errors', () => {
   const s = clone(loadExample('room-booking-conflicts'));
-  s.modules[0].nodes.push('ghost-node');
+  s.capabilities[0].nodes.push('ghost-node');
   s.scenarios[0].criteria.push('AC-99');
   s.questions[0].affects.push('nothing-here');
   const { errors } = validateSpec(s);
@@ -44,14 +44,14 @@ test('expected:null requires status open', () => {
   assert.ok(validateSpec(s).errors.some((e) => e.includes('S-1') && e.includes('open')));
 });
 
-test('a module claim without a shared node is not coverage', () => {
+test('a capability claim without a shared node is not coverage', () => {
   const s = clone(loadExample('room-booking-conflicts'));
-  // M1 claims AC-2, which lives only in conflict-banner (an M2 node).
-  s.modules[0].criteria.push('AC-2');
+  // C1 claims AC-2, which lives only in conflict-banner (a node of C2 and C3).
+  s.capabilities[0].criteria.push('AC-2');
   const { warnings, derived } = validateSpec(s);
-  assert.deepEqual(derived.claimed['AC-2'], ['M1', 'M2']);
-  assert.deepEqual(derived.coverage['AC-2'], ['M2']);
-  assert.ok(warnings.some((w) => w.includes('AC-2') && w.includes('M1 claims it')));
+  assert.deepEqual(derived.claimed['AC-2'], ['C1', 'C2']);
+  assert.deepEqual(derived.coverage['AC-2'], ['C2']);
+  assert.ok(warnings.some((w) => w.includes('AC-2') && w.includes('capability C1 claims it')));
 });
 
 test('markers: ! for confirmed without coverage, ? for open or questioned', () => {
@@ -64,10 +64,11 @@ test('markers: ! for confirmed without coverage, ? for open or questioned', () =
   assert.ok(!derived.unresolved.includes('S-1'));
 });
 
-test('without modules there is no ! marker', () => {
+test('without capabilities there is no ! marker', () => {
   const s = clone(loadExample('room-booking-conflicts'));
-  delete s.modules;
-  for (const d of s.discovery) delete d.modules;
+  delete s.capabilities;
+  for (const d of s.discovery) delete d.capabilities;
+  for (const n of s.architecture.nodes) delete n.impl?.capabilities;
   const { derived, errors } = validateSpec(s);
   assert.deepEqual(errors, []);
   assert.equal(derived.marker['AC-7'], '');

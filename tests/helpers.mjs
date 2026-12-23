@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const SKILL = join(ROOT, 'skills', 'feature-spec');
 export const EXAMPLES = join(SKILL, 'assets', 'examples');
-export const EXAMPLE_NAMES = ['room-booking-conflicts', 'webhook-retries', 'price-import', 'rezervace-mistnosti'];
+export const EXAMPLE_NAMES = ['room-booking-conflicts', 'webhook-retries', 'price-import', 'rezervace-mistnosti', 'predani-smeny'];
+
+export const FIXTURES = join(ROOT, 'tests', 'fixtures');
+export const loadFixture = (name) => JSON.parse(readFileSync(join(FIXTURES, name, 'spec.json'), 'utf8'));
 
 export const loadExample = (name) => JSON.parse(readFileSync(join(EXAMPLES, name, 'spec.json'), 'utf8'));
 

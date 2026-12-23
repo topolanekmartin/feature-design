@@ -1,7 +1,7 @@
 /* Feature Design — immutable renderer runtime.
    Reads #hfa-data and renders every section. Feature content is data;
    this file never changes per feature. Vanilla JS, no dependencies.
-   Ids (M1, AC-1, S-1) are references: they never appear in visible text. */
+   Ids (C1, AC-1, S-1) are references: they never appear in visible text. */
 {
   const DATA = JSON.parse(document.getElementById('hfa-data').textContent);
   const { spec, derived, fragments, images, t: T = {} } = DATA;
@@ -14,8 +14,8 @@
 
   const arch = { clusters: arr(spec.architecture?.clusters), nodes: arr(spec.architecture?.nodes), edges: arr(spec.architecture?.edges) };
   const byId = (items) => new Map(arr(items).map((x) => [x.id, x]));
-  const modules = arr(spec.modules), criteria = arr(spec.criteria), scenarios = arr(spec.scenarios);
-  const modById = byId(modules), nodes = byId(arch.nodes), symById = byId(spec.symbols), critById = byId(criteria), scById = byId(scenarios), questions = byId(spec.questions);
+  const capabilities = arr(spec.capabilities), criteria = arr(spec.criteria), scenarios = arr(spec.scenarios);
+  const capById = byId(capabilities), nodes = byId(arch.nodes), symById = byId(spec.symbols), critById = byId(criteria), scById = byId(scenarios), questions = byId(spec.questions);
   const unresolved = new Set(derived.unresolved);
 
   // First selection: the changed component that carries the most criteria.
@@ -25,9 +25,10 @@
   }
 
   const state = {
-    module: 'all',
+    capability: 'all', // 'all' = the entire feature
     onlyOpen: false,
     node: mainNode(),
+    view: 'overview',
     stack: [], // opened definitions: "s:<symbol>" or "n:<node>"
     diff: false,
     scenario: scenarios[0]?.id || null,
@@ -36,9 +37,9 @@
   };
 
   /* ---------- helpers ---------- */
-  const focused = () => state.module !== 'all';
-  const names = (ids) => ids.map((id) => modById.get(id)?.name || id).join(', ');
-  const inModule = (nodeId) => focused() && arr(modById.get(state.module)?.nodes).includes(nodeId);
+  const focused = () => state.capability !== 'all';
+  const names = (ids) => ids.map((id) => capById.get(id)?.name || id).join(', ');
+  const inCapability = (nodeId) => focused() && arr(capById.get(state.capability)?.nodes).includes(nodeId);
   const questionsFor = (id) => (derived.questionsByTarget[id] || []).map((q) => questions.get(q)).filter(Boolean);
   const isOpen = (s) => unresolved.has(s.id);
   const points = (items) => `<ul class="points">${arr(items).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
@@ -98,10 +99,15 @@
   /* ---------- global context ---------- */
   function renderContext() {
     $('context').hidden = !(nodes.size || criteria.length || scenarios.length);
-    $('module').hidden = !modules.length;
-    $('module').innerHTML = [{ id: 'all', name: tr('entire') }, ...modules]
-      .map((m) => `<button type="button" class="choice" aria-pressed="${m.id === state.module}" data-mod="${esc(m.id)}">${esc(m.name)}</button>`)
-      .join('');
+    // A feature that is not split has no switch: there is nothing to choose.
+    $('capability').hidden = !capabilities.length;
+    $('capability').innerHTML = capabilities.length ? [{ id: 'all', name: tr('entire') }, ...capabilities]
+      .map((m) => `<button type="button" class="choice" aria-pressed="${m.id === state.capability}" data-cap="${esc(m.id)}"${m.value ? ` title="${esc(m.value)}"` : ''}>${esc(m.name)}</button>`)
+      .join('') : '';
+    // The value of the selected capability: one line, no label.
+    const value = capById.get(state.capability)?.value || '';
+    $('capability-value').hidden = !value;
+    $('capability-value').textContent = value;
     $('only-open').checked = state.onlyOpen;
   }
 
@@ -110,7 +116,22 @@
      context changes. Every edge has its own port on the node and its own
      vertical track between columns. An edge that skips a column runs below the
      clusters, never behind other nodes. */
-  const NODE = { min: 60, max: 190, line: 18, padY: 11, gap: 14, left: 32, right: 26 }, CL = { head: 34, pad: 14 }, TRACK = 11;
+  const NODE = { min: 60, max: 190, line: 18, padY: 11, gap: 14, left: 32, right: 26 }, CL = { head: 34, pad: 14, sub: 26 }, TRACK = 11;
+  // Clusters may contain clusters. The Overview has one column per top-level
+  // cluster; a nested cluster is a heading inside that column.
+  const clusterById = byId(arch.clusters);
+  const clusterOrder = (() => {
+    const out = [], seen = new Set();
+    const walk = (parent) => arch.clusters.filter((c) => (clusterById.has(c.parent) && c.parent !== c.id ? c.parent : null) === parent).forEach((c) => { if (!seen.has(c.id)) { seen.add(c.id); out.push(c); walk(c.id); } });
+    walk(null);
+    return out;
+  })();
+  function topCluster(id) {
+    const seen = new Set();
+    let c = clusterById.get(id);
+    while (c && clusterById.has(c.parent) && !seen.has(c.id)) { seen.add(c.id); c = clusterById.get(c.parent); }
+    return c;
+  }
   let layout = null;
   let textContext = null;
   function measure(text) {
@@ -130,15 +151,26 @@
     return out.map((s) => s.trim());
   }
   function computeLayout() {
-    const cols = arch.clusters.map((c) => ({ c, members: arch.nodes.filter((n) => n.cluster === c.id) })).filter((c) => c.members.length);
+    const rank = new Map(clusterOrder.map((c, i) => [c.id, i]));
+    const cols = clusterOrder.filter((c) => topCluster(c.id) === c).map((c) => ({
+      c,
+      members: arch.nodes.filter((n) => topCluster(n.cluster) === c).map((n, i) => [n, i]).sort((a, b) => rank.get(a[0].cluster) - rank.get(b[0].cluster) || a[1] - b[1]).map((x) => x[0]),
+    })).filter((c) => c.members.length);
     const pos = new Map();
     cols.forEach((col, i) => {
       const longestWord = Math.max(...col.members.flatMap((n) => wrapName(n.name, 1).map(measure)));
-      const inner = Math.max(longestWord + 4, Math.min(NODE.max, Math.max(NODE.min, ...col.members.map((n) => measure(n.name) + 4))), measure(col.c.name) - NODE.left - NODE.right);
+      const subs = [...new Set(col.members.map((n) => n.cluster))].filter((id) => id !== col.c.id);
+      const inner = Math.max(longestWord + 4, Math.min(NODE.max, Math.max(NODE.min, ...col.members.map((n) => measure(n.name) + 4))), measure(col.c.name) - NODE.left - NODE.right, ...subs.map((id) => measure(clusterById.get(id).name) - NODE.left - NODE.right));
       const w = Math.ceil(inner + NODE.left + NODE.right);
       col.nw = w;
-      let y = CL.head;
+      let y = CL.head, current = col.c.id;
+      col.heads = [];
       for (const n of col.members) {
+        if (n.cluster !== current) {
+          current = n.cluster;
+          col.heads.push({ name: clusterById.get(current).name, y: y + 4 });
+          y += CL.sub;
+        }
         const text = wrapName(n.name, inner);
         const h = text.length * NODE.line + 2 * NODE.padY;
         pos.set(n.id, { col: i, y, w, h, text });
@@ -205,7 +237,11 @@
         ? [[xa, x.ya], [x.ta, x.ya], [x.ta, x.lane], [x.tb, x.lane], [x.tb, x.yb], [xb, x.yb]]
         : [[xa, x.ya], [x.ta, x.ya], [x.ta, x.yb], [xb, x.yb]]);
     }
-    return { pos, cols, edges, width: left, height: clustersH + (skips.length ? 20 + (skips.length - 1) * TRACK : 0) };
+    return {
+      pos, edges, width: left, height: clustersH + (skips.length ? 20 + (skips.length - 1) * TRACK : 0),
+      boxes: cols.map((c) => ({ x: c.x, y: 0, w: c.w, h: c.h, depth: 0, name: c.c.name, nx: c.nx, ny: 22 })),
+      heads: cols.flatMap((c) => c.heads.map((h) => ({ name: h.name, x: c.nx, y: h.y + 13 }))),
+    };
   }
   function roundPath(p) {
     let d = `M${p[0].join(' ')}`;
@@ -218,36 +254,61 @@
     }
     return `${d} L${p[p.length - 1].join(' ')}`;
   }
+  // Advanced: positions computed by the generator (scripts/lib/layout.mjs).
+  let advanced = null;
+  function advancedLayout() {
+    const L = derived.layout;
+    const pos = new Map(Object.entries(L.nodes));
+    const edges = arch.edges.filter((e) => L.edges[e.id]).map((e) => {
+      const p = L.edges[e.id].map((q) => q.slice());
+      const last = p[p.length - 1], prev = p[p.length - 2];
+      // End the line at the arrow tip, like the Overview.
+      if (prev) { const dx = Math.sign(last[0] - prev[0]), dy = Math.sign(last[1] - prev[1]); last[0] -= dx; last[1] -= dy; }
+      return { e, d: roundPath(p) };
+    });
+    return {
+      pos, edges, width: L.width, height: L.height, heads: [],
+      boxes: L.clusters.map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h, depth: c.depth, name: clusterById.get(c.id).name, nx: c.x + CL.pad, ny: c.y + 22 })),
+    };
+  }
+  const hasAdvanced = () => !!derived.layout;
   function renderArchitecture() {
     $('architecture').hidden = !nodes.size;
     if (!nodes.size) return;
-    layout ??= computeLayout();
-    const { pos, cols, edges, width, height } = layout;
+    const adv = state.view === 'advanced' && hasAdvanced();
+    const geo = adv ? (advanced ??= advancedLayout()) : (layout ??= computeLayout());
+    const { pos, boxes, heads, edges, width, height } = geo;
+    const view = $('arch-view');
+    view.hidden = !hasAdvanced();
+    if (hasAdvanced()) view.innerHTML = [['overview', 'arch_overview'], ['advanced', 'arch_advanced']].map(([v, label]) => `<button type="button" class="choice" data-view="${v}" aria-pressed="${state.view === v}">${esc(tr(label))}</button>`).join('');
     const svg = $('arch');
     svg.setAttribute('viewBox', `-1 -1 ${width + 2} ${height + 2}`);
-    svg.style.cssText = `width:100%;max-width:${width + 2}px;min-width:${Math.round(width * 0.8)}px`;
-    const own = new Set(focused() ? derived.moduleEdges[state.module] : []);
+    // Overview may shrink a little to fit; Advanced keeps its size and scrolls.
+    svg.style.cssText = `width:100%;max-width:${width + 2}px;min-width:${Math.round(adv ? width + 2 : width * 0.8)}px`;
+    const own = new Set(focused() ? derived.capabilityEdges[state.capability] : []);
     const marker = (id) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z"/></marker>`;
     const edgeSvg = edges.map(({ e, d }) => {
       const touches = e.from === state.node || e.to === state.node;
       // The connections of the selected component always stay visible, also
-      // when it lies outside the selected module (the component itself is not dimmed either).
+      // when it lies outside the selected capability (the component itself is not dimmed either).
       const on = touches;
       const dim = !on && (focused() ? !own.has(e.id) : state.onlyOpen);
       return { on, svg: `<path class="edge${on ? ' on' : ''}${dim ? ' dim' : ''}" data-edge="${esc(e.id)}" d="${d}" marker-end="url(#${on ? 'ah-on' : 'ah'})"><title>${esc(nodes.get(e.from).name)} → ${esc(nodes.get(e.to).name)}${e.label ? `: ${esc(e.label)}` : ''}</title></path>` };
     }).sort((a, b) => a.on - b.on).map((x) => x.svg).join('');
     const nodeSvg = arch.nodes.map((n) => {
       const p = pos.get(n.id), q = questionsFor(n.id).length > 0, sel = n.id === state.node, mid = p.y + p.h / 2 + 4.5;
-      const dim = !sel && ((focused() && !inModule(n.id)) || (state.onlyOpen && !q));
+      const dim = !sel && ((focused() && !inCapability(n.id)) || (state.onlyOpen && !q));
       const label = `${n.name}, ${T.change[n.change]}${q ? `, ${tr('unresolved')}` : ''}`;
-      return `<g class="node${inModule(n.id) ? ' in' : ''}${sel ? ' sel' : ''}${dim ? ' dim' : ''}" data-node="${esc(n.id)}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${esc(label)}">
+      return `<g class="node${inCapability(n.id) ? ' in' : ''}${sel ? ' sel' : ''}${dim ? ' dim' : ''}" data-node="${esc(n.id)}" tabindex="0" role="button" aria-pressed="${sel}" aria-label="${esc(label)}">
         <title>${esc(label)}</title>
         <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="5"/>
         <text class="op" x="${p.x + 12}" y="${mid}">${OP[n.change]}</text>
         ${p.text.map((line, i) => `<text class="nm" x="${p.x + NODE.left}" y="${p.y + NODE.padY + 13.5 + i * NODE.line}">${esc(line)}</text>`).join('')}
         ${q ? `<svg class="q" x="${p.x + p.w - 24}" y="${p.y + p.h / 2 - 7}" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">${ICON.help}</svg>` : ''}</g>`;
     }).join('');
-    svg.innerHTML = `<defs>${marker('ah')}${marker('ah-on')}</defs>${cols.map((c) => `<rect class="cluster" x="${c.x}" y="0" width="${c.w}" height="${c.h}" rx="8"/><text class="cluster-name" x="${c.nx}" y="22">${esc(c.c.name)}</text>`).join('')}${edgeSvg}${nodeSvg}`;
+    const boxSvg = boxes.map((c) => `<rect class="cluster${c.depth % 2 ? ' inner' : ''}" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="8"/><text class="cluster-name" x="${c.nx}" y="${c.ny}">${esc(c.name)}</text>`).join('')
+      + heads.map((h) => `<text class="cluster-name sub" x="${h.x}" y="${h.y}">${esc(h.name)}</text>`).join('');
+    svg.innerHTML = `<defs>${marker('ah')}${marker('ah-on')}</defs>${boxSvg}${edgeSvg}${nodeSvg}`;
   }
 
   /* ---------- detail of the selected node: its implementation ---------- */
@@ -267,10 +328,10 @@
     return `<div class="code" tabindex="0"><div>${body}</div></div>`;
   }
   const item = (key) => (key.startsWith('s:') ? symById : nodes).get(key.slice(2));
-  const viewOf = (key) => derived.views[key]?.[state.module] || derived.views[key]?.all;
-  // A node of another module: this module changes nothing there, so there is
+  const viewOf = (key) => derived.views[key]?.[state.capability] || derived.views[key]?.all;
+  // A node of another capability: this capability changes nothing there, so there is
   // a result to read but no diff.
-  const foreign = (key) => focused() && key.startsWith('n:') && !inModule(key.slice(2));
+  const foreign = (key) => focused() && key.startsWith('n:') && !inCapability(key.slice(2));
   const hasDiff = (key) => !!viewOf(key)?.diff && !foreign(key);
   function implementation(key, level) {
     const contracts = derived.views[key]?.contracts, view = viewOf(key), diff = state.diff && hasDiff(key);
@@ -286,10 +347,10 @@
     const n = nodes.get(state.node), el = $('detail');
     if (!n) { el.innerHTML = `<p class="muted">${esc(tr('select_component'))}</p>`; return; }
     const key = `n:${n.id}`, path = [key, ...state.stack], top = state.stack[state.stack.length - 1];
-    const planned = derived.modulesByNode[n.id];
+    const planned = derived.capabilitiesByNode[n.id];
     const toggle = path.some(hasDiff) ? `<div class="choices" role="group" aria-label="${esc(tr('mode_aria'))}">${[['mode_code', false], ['mode_diff', true]].map(([label, v]) => `<button type="button" class="choice" data-diff="${v}" aria-pressed="${state.diff === v}">${esc(tr(label))}</button>`).join('')}</div>` : '';
     const code = implementation(key, 0);
-    const status = n.change === 'reused' ? tr('reused_note') : foreign(key) && planned.length ? tr('other_module', { modules: names(planned) }) : code ? '' : tr('no_code');
+    const status = n.change === 'reused' ? tr('reused_note') : foreign(key) && planned.length ? tr('other_capability', { capabilities: names(planned) }) : code ? '' : tr('no_code');
     const related = arch.edges.filter((e) => (e.from === n.id) !== (e.to === n.id))
       .map((e) => `${e.from === n.id ? '→' : '←'} ${nodeLink(e.from === n.id ? e.to : e.from)}${e.label ? ` <span class="muted">${esc(e.label)}</span>` : ''}`);
     const trail = path.map((k, i) => (i === path.length - 1 ? `<span aria-current="true">${esc(item(k).name)}</span>` : `<button type="button" class="link" data-back="${i}">${esc(item(k).name)}</button><span class="muted" aria-hidden="true">/</span>`)).join('');
@@ -299,7 +360,7 @@
     el.innerHTML = `<div class="detail-head"><h3>${esc(n.name)}</h3>${toggle}</div>
       ${n.summary ? `<p class="muted">${esc(n.summary)}</p>` : ''}${status ? `<p class="muted">${esc(status)}</p>` : ''}
       ${code}${qBlock(n.id)}
-      ${sourceFacts(n.path, fact('modules', esc(names(planned))) + fact('related', linkList(related)))}${nested}`;
+      ${sourceFacts(n.path, fact('capabilities', esc(names(planned))) + fact('related', linkList(related)))}${nested}`;
   }
   // Keep the opened source context and the scroll position of the code.
   function updateDetail() {
@@ -315,7 +376,7 @@
     $('criteria').hidden = !criteria.length;
     $('ac-list').innerHTML = criteria.filter((c) => !state.onlyOpen || derived.marker[c.id] === '?').map((c) => {
       const mk = derived.marker[c.id], open = state.openAc.includes(c.id), covered = derived.coverage[c.id];
-      const cls = !focused() ? '' : covered.includes(state.module) ? ' in' : mk ? '' : ' dim';
+      const cls = !focused() ? '' : covered.includes(state.capability) ? ' in' : mk ? '' : ' dim';
       const mark = mk === '?' ? flag('?', tr('unresolved')) : mk === '!' ? flag('!', tr('gap')) : noFlag;
       // Behavior, then what is to decide, then the context (collapsed).
       // An open criterion keeps its agreed rules as plain behavior; the open part is a question.
@@ -325,7 +386,7 @@
           <section class="ac-part"><h4>${esc(tr(behavior))}</h4>${points(c.definition)}${mk === '!' ? `<p class="q-text"><span class="icon alert">${iconSvg('alert')}</span><span>${esc(tr('gap'))}</span></p>` : ''}</section>
           ${decide ? `<section class="ac-part"><h4>${esc(tr('to_decide'))}</h4>${decide}</section>` : ''}
           <details class="ac-part"><summary>${esc(tr('context'))}</summary><dl class="facts">
-            ${modules.length ? fact('modules', esc(covered.length ? names(covered) : tr('no_module'))) : ''}
+            ${capabilities.length ? fact('capabilities', esc(covered.length ? names(covered) : tr('no_capability'))) : ''}
             ${fact('sc_h', linkList(derived.scenariosByCriterion[c.id].map((s) => `<button type="button" class="link" data-goto-sc="${esc(s)}">${esc(scById.get(s).title)}</button>`)))}
             ${fact('components', linkList(arr(c.nodes).map(nodeLink)))}
             ${fact('origin', esc(c.source))}
@@ -335,13 +396,13 @@
   }
 
   /* ---------- scenarios ---------- */
-  const scenarioInModule = (s) => !focused() || arr(s.criteria).some((c) => derived.coverage[c]?.includes(state.module));
+  const scenarioInCapability = (s) => !focused() || arr(s.criteria).some((c) => derived.coverage[c]?.includes(state.capability));
   function renderScenarios() {
     $('scenarios').hidden = !scenarios.length;
     const visible = scenarios.filter((s) => !state.onlyOpen || isOpen(s));
     const current = visible.find((s) => s.id === state.scenario) || visible[0];
     $('sc-list').innerHTML = visible
-      .map((s) => `<button type="button" data-sc="${esc(s.id)}" aria-current="${s === current}"${scenarioInModule(s) || isOpen(s) ? '' : ' class="dim"'}><span>${esc(s.title)}</span>${isOpen(s) ? flag('?', tr('unresolved')) : ''}</button>`)
+      .map((s) => `<button type="button" data-sc="${esc(s.id)}" aria-current="${s === current}"${scenarioInCapability(s) || isOpen(s) ? '' : ' class="dim"'}><span>${esc(s.title)}</span>${isOpen(s) ? flag('?', tr('unresolved')) : ''}</button>`)
       .join('');
     const el = $('sc-detail');
     if (!current) { el.innerHTML = `<p class="muted">${esc(tr('no_open_scenarios'))}</p>`; return; }
@@ -493,7 +554,7 @@
     const items = arr(spec.discovery);
     $('discovery').hidden = !items.length || state.onlyOpen;
     $('sources').innerHTML = items.map((d) => {
-      const dim = focused() && arr(d.modules).length && !d.modules.includes(state.module);
+      const dim = focused() && arr(d.capabilities).length && !d.capabilities.includes(state.capability);
       return `<article class="source${dim ? ' dim' : ''}"><h3>${esc(d.name)}</h3><p>${esc(d.mechanism)}</p>${images[d.screenshot] ? `<img src="${images[d.screenshot]}" alt="${esc(`${d.name}: ${d.mechanism}`)}" loading="lazy">` : ''}<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a></article>`;
     }).join('');
   }
@@ -511,12 +572,12 @@
     renderScenarios();
     renderDiscovery();
   }
-  // A module shows its own changes first. The selection moves only when the
-  // current node is not part of the module.
-  function setModule(id) {
-    state.module = id;
-    if (!focused() || inModule(state.node)) return;
-    const own = arch.nodes.filter((n) => inModule(n.id));
+  // A capability shows its own changes first. The selection moves only when the
+  // current node is not part of the capability.
+  function setCapability(id) {
+    state.capability = id;
+    if (!focused() || inCapability(state.node)) return;
+    const own = arch.nodes.filter((n) => inCapability(n.id));
     const next = own.find((n) => n.change !== 'reused') || own[0];
     if (next) { state.node = next.id; state.stack = []; }
   }
@@ -569,10 +630,11 @@
     const t = ev.target.closest('button,[data-node]');
     if (!t) return;
     const d = t.dataset;
-    if (d.mod !== undefined) { setModule(d.mod); renderAll(); keepFocus(`[data-mod="${CSS.escape(d.mod)}"]`); }
+    if (d.cap !== undefined) { setCapability(d.cap); renderAll(); keepFocus(`[data-cap="${CSS.escape(d.cap)}"]`); }
     else if (d.node !== undefined) { selectNode(d.node); keepFocus(`[data-node="${CSS.escape(d.node)}"]`); }
     else if (d.def !== undefined) openDefinition(d.def, Number(d.level));
     else if (d.back !== undefined) goBack(Number(d.back));
+    else if (d.view !== undefined) { state.view = d.view; renderArchitecture(); keepFocus(`[data-view="${d.view}"]`); }
     else if (d.diff !== undefined) { state.diff = d.diff === 'true'; updateDetail(); keepFocus(`[data-diff="${d.diff}"]`); }
     else if (d.ac !== undefined) {
       state.openAc = state.openAc.includes(d.ac) ? state.openAc.filter((x) => x !== d.ac) : [...state.openAc, d.ac];
@@ -611,9 +673,11 @@
   const hot = window.claude?.hot;
   function start(saved) {
     if (saved && typeof saved === 'object') {
-      if (saved.module === 'all' || modById.has(saved.module)) state.module = saved.module;
+      const kept = saved.capability ?? saved.module; // "module": a page saved by an older version
+      if (kept === 'all' || capById.has(kept)) state.capability = kept;
       state.onlyOpen = !!saved.onlyOpen;
       state.diff = !!saved.diff;
+      if (saved.view === 'advanced' && hasAdvanced()) state.view = 'advanced';
       if (nodes.has(saved.node)) state.node = saved.node;
       state.stack = arr(saved.stack).filter((k) => typeof k === 'string' && derived.views[k]);
       if (scById.has(saved.scenario)) state.scenario = saved.scenario;

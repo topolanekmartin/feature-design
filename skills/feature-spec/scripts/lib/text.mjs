@@ -54,9 +54,9 @@ export function missingParts(spec) {
   return errors;
 }
 
-const words = (text) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+export const words = (text) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 // A sentence end followed by a new sentence. Quoted text is one unit.
-const isSplit = (text) => /[\p{L}\p{N})][.!?]\s+\p{Lu}/u.test(text.replace(/„[^“]*“|“[^”]*”|"[^"]*"/gu, 'x'));
+export const isSplit = (text) => /[\p{L}\p{N})][.!?]\s+\p{Lu}/u.test(text.replace(/„[^“]*“|“[^”]*”|"[^"]*"/gu, 'x'));
 
 /** Advice on names and sentences. Old-format items are skipped. */
 export function checkText(spec, legacy = []) {

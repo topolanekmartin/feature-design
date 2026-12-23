@@ -5,11 +5,12 @@
   "title": "Webhook delivery retries",
   "definition": "Failed webhook deliveries to merchant endpoints are retried with backoff, and an endpoint that keeps failing is paused instead of retried forever.",
   "updated": "2026-12-16",
-  "modules": [
+  "capabilities": [
     {
-      "id": "M1",
-      "name": "Retry scheduler",
+      "id": "C1",
+      "name": "Retries with backoff",
       "summary": "Store each attempt and schedule the next one with backoff.",
+      "value": "Short failures recover with no manual resend.",
       "nodes": [
         "dispatcher",
         "attempts-table",
@@ -22,9 +23,13 @@
       ]
     },
     {
-      "id": "M2",
-      "name": "Endpoint circuit breaker",
+      "id": "C2",
+      "name": "Pause of failing endpoints",
       "summary": "Pause an endpoint after repeated failures and resume it by probe.",
+      "value": "A dead endpoint takes no more retries.",
+      "uses": [
+        "C1"
+      ],
       "nodes": [
         "dispatcher",
         "endpoint-health",
@@ -81,13 +86,13 @@
           "lang": "go",
           "code": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event, n int) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tif !d.health.Allow(ep.ID) {\n\t\treturn d.attempts.Park(ctx, ev, ep, ReasonPaused)\n\t}\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\td.health.Observe(ep.ID, res)\n\tatt := NewAttempt(ev, ep, n, res)\n\tif res.Retryable() {\n\t\tatt.NextAt = nextAttempt(n)\n\t}\n\treturn d.attempts.Record(ctx, att)\n}",
           "before": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\tif res.Code >= 300 {\n\t\tlog.Warn(\"webhook failed\", \"event\", ev.ID)\n\t}\n\treturn nil\n}",
-          "modules": [
+          "capabilities": [
             {
-              "module": "M1",
+              "capability": "C1",
               "code": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event, n int) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\tatt := NewAttempt(ev, ep, n, res)\n\tif res.Retryable() {\n\t\tatt.NextAt = nextAttempt(n)\n\t}\n\treturn d.attempts.Record(ctx, att)\n}"
             },
             {
-              "module": "M2",
+              "capability": "C2",
               "code": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event, n int) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tif !d.health.Allow(ep.ID) {\n\t\treturn d.attempts.Park(ctx, ev, ep, ReasonPaused)\n\t}\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\td.health.Observe(ep.ID, res)\n\tatt := NewAttempt(ev, ep, n, res)\n\tif res.Retryable() {\n\t\tatt.NextAt = nextAttempt(n)\n\t}\n\treturn d.attempts.Record(ctx, att)\n}",
               "before": "func (d *Dispatcher) Deliver(ctx context.Context, ev Event, n int) error {\n\tep := d.endpoints.Get(ev.MerchantID)\n\tres := d.client.Post(ctx, ep.URL, ev.Payload)\n\tatt := NewAttempt(ev, ep, n, res)\n\tif res.Retryable() {\n\t\tatt.NextAt = nextAttempt(n)\n\t}\n\treturn d.attempts.Record(ctx, att)\n}"
             }
@@ -104,13 +109,13 @@
         "impl": {
           "lang": "go",
           "code": "func (w *RetryWorker) Tick(ctx context.Context) error {\n\tdue, err := w.attempts.ClaimDue(ctx, time.Now(), batchSize)\n\tif err != nil {\n\t\treturn err\n\t}\n\tfor _, a := range due {\n\t\tw.pool.Go(func() { w.dispatcher.Deliver(ctx, a.Event, a.N+1) })\n\t}\n\treturn w.unpark(ctx)\n}\n\n// Parked events return in their original order when the breaker closes.\nfunc (w *RetryWorker) unpark(ctx context.Context) error {\n\tfor _, id := range w.health.Closed(ctx) {\n\t\tif err := w.attempts.ReleaseParked(ctx, id); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}",
-          "modules": [
+          "capabilities": [
             {
-              "module": "M1",
+              "capability": "C1",
               "code": "func (w *RetryWorker) Tick(ctx context.Context) error {\n\tdue, err := w.attempts.ClaimDue(ctx, time.Now(), batchSize)\n\tif err != nil {\n\t\treturn err\n\t}\n\tfor _, a := range due {\n\t\tw.pool.Go(func() { w.dispatcher.Deliver(ctx, a.Event, a.N+1) })\n\t}\n\treturn nil\n}"
             },
             {
-              "module": "M2",
+              "capability": "C2",
               "code": "func (w *RetryWorker) Tick(ctx context.Context) error {\n\tdue, err := w.attempts.ClaimDue(ctx, time.Now(), batchSize)\n\tif err != nil {\n\t\treturn err\n\t}\n\tfor _, a := range due {\n\t\tw.pool.Go(func() { w.dispatcher.Deliver(ctx, a.Event, a.N+1) })\n\t}\n\treturn w.unpark(ctx)\n}\n\n// Parked events return in their original order when the breaker closes.\nfunc (w *RetryWorker) unpark(ctx context.Context) error {\n\tfor _, id := range w.health.Closed(ctx) {\n\t\tif err := w.attempts.ReleaseParked(ctx, id); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}",
               "before": "func (w *RetryWorker) Tick(ctx context.Context) error {\n\tdue, err := w.attempts.ClaimDue(ctx, time.Now(), batchSize)\n\tif err != nil {\n\t\treturn err\n\t}\n\tfor _, a := range due {\n\t\tw.pool.Go(func() { w.dispatcher.Deliver(ctx, a.Event, a.N+1) })\n\t}\n\treturn nil\n}"
             }
@@ -639,17 +644,17 @@
     {
       "name": "Stripe webhooks",
       "mechanism": "Retries for up to 3 days with exponential backoff and emails the account when an endpoint keeps failing.",
-      "modules": [
-        "M1",
-        "M2"
+      "capabilities": [
+        "C1",
+        "C2"
       ],
       "url": "https://docs.stripe.com/webhooks#retries"
     },
     {
       "name": "Circuit breaker (Martin Fowler)",
       "mechanism": "Closed, open and half-open states stop calls to a failing dependency and probe it later.",
-      "modules": [
-        "M2"
+      "capabilities": [
+        "C2"
       ],
       "url": "https://martinfowler.com/bliki/CircuitBreaker.html"
     }

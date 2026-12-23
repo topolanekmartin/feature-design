@@ -25,8 +25,9 @@ complete.
 - Sources, in this order: the user's intent and needs, confirmed scenarios, constraints
   (security, data integrity, regulation, performance), existing behaviour that must stay.
   Record it in `source`.
-- **Independent of modules.** Write criteria first, then decide which module plans each.
-  A criterion that no module covers is a real gap (`!`), not an error to hide.
+- **Independent of capabilities.** Write criteria first, then decide which capability delivers
+  each. One criterion belongs to one capability. A criterion that no capability delivers is a real
+  gap (`!`), not an error to hide.
 - Set `nodes` from the architecture: where the behaviour lives.
 - `status`: `confirmed` only when the user or an authoritative source said so.
 - No completion percentages. Coverage is planned responsibility, not done work.
@@ -56,7 +57,7 @@ the id, status, nodes and links. Meaning changes → that is a new decision for 
 | `title` | 2–5 words, natural, different from the other titles. Not a sentence with the result. |
 | `preconditions` | The concrete starting state. One fact per item, with names and values. |
 | `steps` | Actions and events in their natural order. One per item. |
-| `actual` | Today's behaviour. Only when you know it (from the code or the user) **and** the feature changes it. New capability → omit it. Never guess it. |
+| `actual` | Today's behaviour. Only when you know it (from the code or the user) **and** the feature changes it. New behaviour → omit it. Never guess it. |
 | `expected` | The observable results. One per item. `null` when not decided. |
 
 - Concrete: "Room Orion is busy 10:00–11:00", not "a room has a booking".
@@ -111,7 +112,7 @@ it affects, under "To decide", apart from the behavior.
   also when another point of the same criterion is open.
 
 A criterion detail shows, in this order: the behavior (headed "Proposed behavior" when the status
-is `proposed`), "To decide" only when a question affects it, then the collapsed "Context" (modules,
+is `proposed`), "To decide" only when a question affects it, then the collapsed "Context" (capabilities,
 scenarios, components, source). Write nothing about absent questions.
 
 ## Old format
